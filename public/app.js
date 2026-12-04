@@ -145,7 +145,10 @@ const state = {
   query: '',
   homeSel: [],
   adminView: 'library',
-  adminSel: []
+  adminSel: [],
+  lastAdminTab: 'products',
+  drawerOpen: false,
+  openDrawerAfterHome: false
 };
 let F = null;            // 当前表单状态
 let detailColor = 0;     // 详情页当前颜色
@@ -383,6 +386,20 @@ const I18N = {
   sAccountDel: ['账号已删除', 'Conta removida'],
   sCatAdded: ['分类已添加', 'Categoria adicionada'],
   sCatDel: ['分类已删除', 'Categoria removida'],
+  sCatSaved: ['分类已更新', 'Categoria atualizada'],
+  sUserRenamed: ['用户名已更新', 'Usuário atualizado'],
+  sUndone: ['已恢复', 'Restaurado'],
+  renameAccount: ['修改用户名', 'Alterar usuário'],
+  newUsername: ['新用户名', 'Novo usuário'],
+  currentPwdHint: ['输入该账号当前密码，以按新用户名重算登录校验', 'Informe a senha atual para recalcular o acesso com o novo usuário'],
+  eUserLen: ['用户名需 2–20 个字符', 'Usuário deve ter 2–20 caracteres'],
+  eUserDup: ['用户名已存在', 'Usuário já existe'],
+  editCategory: ['编辑品类', 'Editar categoria'],
+  moreFilters: ['更多筛选', 'Mais filtros'],
+  deletedOne: ['已删除 1 项', '1 item excluído'],
+  undo: ['撤销', 'Desfazer'],
+  openPreview: ['打开', 'Abrir'],
+  popConfirmDelete: ['确认删除？', 'Confirmar exclusão?'],
   sImported: ['备份已导入', 'Backup importado'],
   sExported: ['备份已导出', 'Backup exportado'],
   delProductTitle: ['删除该产品？', 'Excluir este produto?'],
@@ -820,6 +837,7 @@ const ICONS = {
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
   arrowRight: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
   whatsapp: '<path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.3A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8.6 8.4c.2 2.6 2.4 4.8 5 5l1-1c.3-.3.8-.3 1.2-.2l1.4.4c.4.1.7.5.6.9-.2 1.2-1.2 2-2.4 2-3.8 0-6.9-3.1-6.9-6.9 0-1.2.8-2.2 2-2.4.4-.1.8.2.9.6l.5 1.4c.1.4 0 .9-.3 1.2l-1 .9Z"/>',
   instagram: '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".9" fill="currentColor" stroke="none"/>',
@@ -1082,16 +1100,21 @@ function langHTML() {
 }
 function accountHTML() {
   if (state.session) {
-    return '<a class="tb-admin" href="#/admin/products" aria-label="' + esc(tt('adminTitle')) + '">'
-      + '<span class="tb-dot"></span>' + esc(state.session.u) + '</a>';
+    return '<button type="button" class="tb-admin" data-act="admin-drawer" aria-label="' + esc(tt('adminTitle')) + '">'
+      + '<span class="tb-dot"></span>' + esc(state.session.u) + '</button>';
   }
   return '<a class="tb-login" href="#/login" aria-label="' + esc(tt('login')) + '">'
     + ic('user', 16) + '<span>' + t('login') + '</span></a>';
 }
 function topbar(opt) {
   const o = opt || {};
+  const back = o.back
+    ? (o.backAct
+      ? '<button type="button" class="icon-btn" data-act="' + esc(o.backAct) + '" aria-label="' + esc(tt('back')) + '">' + ic('back', 20) + '</button>'
+      : '<a class="icon-btn" href="' + esc(o.back) + '" aria-label="' + esc(tt('back')) + '">' + ic('back', 20) + '</a>')
+    : '';
   return '<header class="topbar"><div class="wrap topbar-in">'
-    + (o.back ? '<a class="icon-btn" href="' + esc(o.back) + '" aria-label="' + esc(tt('back')) + '">' + ic('back', 20) + '</a>' : '')
+    + back
     + (o.back ? '' : brandHTML())
     + (o.title ? '<h1 class="topbar-title"><span class="ttl">' + o.title + '</span></h1>' : '')
     + (o.back && !o.title ? '<span class="topbar-title" style="opacity:.9">' + headerHTML('brand') + '</span>' : '')
@@ -1177,11 +1200,14 @@ function filtersHTML() {
     { id: 'hot', zh: I18N.hotSection[0], pt: I18N.hotSection[1] }
   ].concat(state.cats);
   const sel = state.homeSel || [];
-  return '<div class="filters">' + items.map((c) => {
-    const on = c.id === 'all' ? !sel.length : sel.indexOf(c.id) >= 0;
-    return '<button type="button" class="filter-chip' + (on ? ' on' : '') + '" data-act="filter" data-cat="'
-      + esc(c.id) + '" aria-pressed="' + on + '" title="' + esc((c.zh || '') + ' / ' + (c.pt || '')) + '">' + nm(c) + '</button>';
-  }).join('') + '</div>';
+  return '<div class="filter-panel" data-panel="home">'
+    + '<div class="filters">' + items.map((c) => {
+      const on = c.id === 'all' ? !sel.length : sel.indexOf(c.id) >= 0;
+      return '<button type="button" class="filter-chip' + (on ? ' on' : '') + '" data-act="filter" data-cat="'
+        + esc(c.id) + '" aria-pressed="' + on + '" title="' + esc((c.zh || '') + ' / ' + (c.pt || '')) + '">' + nm(c) + '</button>';
+    }).join('') + '</div>'
+    + '<button type="button" class="filter-toggle" data-act="filtertoggle" aria-expanded="false" aria-label="' + esc(tt('moreFilters')) + '">' + ic('chevron', 18) + '</button>'
+    + '</div>';
 }
 function searchPlaceholder() {
   if (state.lang === 'zh') return '搜索品名 / 型号';
@@ -1190,7 +1216,7 @@ function searchPlaceholder() {
 }
 function cardHTML(p, isAdmin) {
   const img = coverImg(p);
-  return '<article class="card' + (p.onShelf ? '' : ' is-off') + '" data-act="open" data-id="' + esc(p.id) + '"'
+  return '<article class="card' + (p.onShelf ? '' : ' is-off') + '" data-act="preview" data-id="' + esc(p.id) + '"'
     + ' tabindex="0" role="link" aria-label="' + esc((p.name.zh || '') + ' ' + (p.name.pt || '')) + '">'
     + '<div class="card-media"><img src="' + img + '" alt="' + esc((p.name.zh || '') + ' ' + (p.name.pt || '')) + '" loading="lazy" decoding="async">'
     + (p.isNew ? '<span class="badge badge-new">' + t('badgeNew') + '</span>' : '')
@@ -1278,6 +1304,69 @@ function refreshFeed() {
   const vis = state.products.filter((p) => isAdmin || p.onShelf);
   const q = state.query.trim().toLowerCase();
   feed.innerHTML = feedHTML(vis.filter((p) => matches(p, q)), q, isAdmin);
+}
+let previewCtx = null;
+function closeProductPreview(immediate) {
+  const ctx = previewCtx;
+  if (!ctx) return;
+  previewCtx = null;
+  const { overlay, panel, from } = ctx;
+  const done = () => {
+    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    document.body.classList.remove('locked');
+  };
+  if (immediate || !from) { done(); return; }
+  const to = panel.getBoundingClientRect();
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const sx = Math.max(.2, from.width / to.width);
+  const sy = Math.max(.2, from.height / to.height);
+  overlay.classList.remove('show');
+  panel.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')';
+  panel.style.opacity = '0';
+  setTimeout(done, 260);
+}
+function openProductPreview(id, cardEl) {
+  const p = state.products.find((x) => x.id === id);
+  if (!p) return;
+  closeProductPreview(true);
+  const wholesale = p.wholesale && p.wholesale.type === 'price' && typeof p.wholesale.value === 'number' && isFinite(p.wholesale.value)
+    ? '<b>' + money(p.wholesale.value) + '</b>'
+    : '<span class="pv-quote">' + t('wholesaleQuote') + '</span>';
+  const overlay = document.createElement('div');
+  overlay.className = 'pv-overlay';
+  overlay.innerHTML = '<div class="pv-panel">'
+    + '<button type="button" class="pv-close" data-act="pvclose" aria-label="close">' + ic('x', 16) + '</button>'
+    + '<div class="pv-media"><img src="' + coverImg(p) + '" alt=""></div>'
+    + '<div class="pv-body"><div class="pv-cat">' + nm(catById(p.category)) + '</div>'
+    + '<h3 class="pv-name">' + nm(p.name) + '</h3>'
+    + '<div class="pv-row"><small>' + t('price') + '</small><b class="pv-retail">' + money(p.price) + '</b></div>'
+    + '<div class="pv-row pv-wholesale"><small>' + t('wholesale') + '</small>' + wholesale + '</div>'
+    + '<button type="button" class="btn btn-primary pv-open" data-act="pvopen" data-id="' + esc(p.id) + '">' + t('openPreview') + '</button>'
+    + '</div></div>';
+  document.body.appendChild(overlay);
+  document.body.classList.add('locked');
+  const panel = overlay.querySelector('.pv-panel');
+  const from = cardEl ? cardEl.getBoundingClientRect() : null;
+  previewCtx = { overlay, panel, from };
+  if (from) {
+    const to = panel.getBoundingClientRect();
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    panel.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + Math.max(.2, from.width / to.width) + ',' + Math.max(.2, from.height / to.height) + ')';
+    panel.style.opacity = '.4';
+  }
+  requestAnimationFrame(() => {
+    overlay.classList.add('show');
+    panel.style.transform = 'translate(0,0) scale(1)';
+    panel.style.opacity = '1';
+  });
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) closeProductPreview(false); });
+  document.addEventListener('keydown', function onEsc(e) {
+    if (e.key !== 'Escape' || !previewCtx) return;
+    document.removeEventListener('keydown', onEsc);
+    closeProductPreview(false);
+  });
 }
 
 /* ------------------------------------------------------------------ *
@@ -1415,11 +1504,25 @@ function adminFilterHTML() {
     { id: 'hot', zh: I18N.hotSection[0], pt: I18N.hotSection[1] }
   ].concat(state.cats);
   const sel = state.adminSel || [];
-  return '<div class="filters admin-filters">' + items.map((c) => {
-    const on = c.id === 'all' ? !sel.length : sel.indexOf(c.id) >= 0;
-    return '<button type="button" class="filter-chip' + (on ? ' on' : '') + '" data-act="adminfilter" data-cat="'
-      + esc(c.id) + '" aria-pressed="' + on + '">' + nm(c) + '</button>';
-  }).join('') + '</div>';
+  return '<div class="filter-panel" data-panel="admin">'
+    + '<div class="filters admin-filters">' + items.map((c) => {
+      const on = c.id === 'all' ? !sel.length : sel.indexOf(c.id) >= 0;
+      return '<button type="button" class="filter-chip' + (on ? ' on' : '') + '" data-act="adminfilter" data-cat="'
+        + esc(c.id) + '" aria-pressed="' + on + '">' + nm(c) + '</button>';
+    }).join('') + '</div>'
+    + '<button type="button" class="filter-toggle" data-act="filtertoggle" aria-expanded="false" aria-label="' + esc(tt('moreFilters')) + '">' + ic('chevron', 18) + '</button>'
+    + '</div>';
+}
+function setFilterPanelOpen(panel, open) {
+  if (!panel) return;
+  panel.classList.toggle('open', !!open);
+  const btn = panel.querySelector('.filter-toggle');
+  if (btn) btn.setAttribute('aria-expanded', String(!!open));
+}
+function centerFilterChip(panel, id) {
+  if (!panel) return;
+  const chip = Array.from(panel.querySelectorAll('.filter-chip')).find((b) => b.getAttribute('data-cat') === id);
+  if (chip) chip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
 }
 function adminViewSwitchHTML() {
   const oosCount = state.products.filter((p) => stockoutRecordsFor(p).length).length;
@@ -1428,6 +1531,12 @@ function adminViewSwitchHTML() {
     + t('viewLibrary') + '<b>' + state.products.length + '</b></button>'
     + '<button type="button" class="' + (state.adminView === 'stockout' ? 'on' : '') + '" data-act="adminview" data-view="stockout">'
     + t('viewStockout') + '<b>' + oosCount + '</b></button>'
+    + '</div>';
+}
+function swipeActionsHTML(p) {
+  return '<div class="swipe-actions">'
+    + '<a class="swipe-btn" href="#/edit/' + esc(p.id) + '" aria-label="' + esc(tt('edit')) + '">' + ic('edit', 15) + '<span>' + tc('edit') + '</span></a>'
+    + '<button type="button" class="swipe-btn danger" data-act="del" data-id="' + esc(p.id) + '" aria-label="' + esc(tt('delete')) + '">' + ic('trash', 15) + '<span>' + tc('delete') + '</span></button>'
     + '</div>';
 }
 function stockoutCardHTML(p) {
@@ -1450,20 +1559,18 @@ function stockoutCardHTML(p) {
       + '<span class="oos-cname">' + esc(cname) + '</span>'
       + '<span class="oos-size">' + esc(sz) + '</span></span>').join('');
   }).join('');
-  return '<article class="arow oos-row' + (p.onShelf ? '' : ' is-off') + '">'
+  const switches = '<button type="button" class="tgl' + (p.onShelf ? ' on' : '') + '" data-act="toggle" data-field="onShelf" data-id="' + esc(p.id) + '" aria-pressed="' + p.onShelf + '">'
+    + '<span class="track"><i></i></span>' + tc(p.onShelf ? 'statusOn' : 'statusOff') + '</button>';
+  return '<div class="swipe-wrap" data-swipe-id="' + esc(p.id) + '">' + swipeActionsHTML(p)
+    + '<article class="arow oos-row swipe-content' + (p.onShelf ? '' : ' is-off') + '">'
     + '<div class="arow-thumb"><img src="' + coverImg(p) + '" alt="" loading="lazy"></div>'
     + '<div class="arow-body">'
     + '<div class="arow-top"><div class="arow-name">' + nm(p.name) + '</div>'
     + '<span class="stock-tag">' + tc('stockoutBadge') + ' ' + recs.length + '</span></div>'
     + '<div class="arow-meta"><span>№ ' + esc(p.model) + '</span><span class="sep">·</span><span>' + esc(oneName(cat)) + '</span></div>'
     + '<div class="oos-items">' + circles + '</div>'
-    + '<div class="arow-controls">'
-    + '<button type="button" class="tgl' + (p.onShelf ? ' on' : '') + '" data-act="toggle" data-field="onShelf" data-id="' + esc(p.id) + '" aria-pressed="' + p.onShelf + '">'
-    + '<span class="track"><i></i></span>' + tc(p.onShelf ? 'statusOn' : 'statusOff') + '</button>'
-    + '<div class="arow-actions">'
-    + '<a class="mini-btn" href="#/edit/' + esc(p.id) + '" aria-label="' + esc(tt('edit')) + '">' + ic('edit', 16) + '</a>'
-    + '<button type="button" class="mini-btn danger" data-act="del" data-id="' + esc(p.id) + '" aria-label="' + esc(tt('delete')) + '">' + ic('trash', 16) + '</button>'
-    + '</div></div></div></article>';
+    + '</div></article>'
+    + '<div class="swipe-switches">' + switches + '</div></div>';
 }
 function adminProductsHTML() {
   const view = state.adminView === 'stockout' ? 'stockout' : 'library';
@@ -1499,24 +1606,22 @@ function adminProductsHTML() {
     + '<div class="arows">' + list.map((p) => {
       const cat = catById(p.category);
       const recs = stockoutRecordsFor(p);
-      return '<article class="arow' + (p.onShelf ? '' : ' is-off') + '">'
+      const switches = '<button type="button" class="tgl' + (p.onShelf ? ' on' : '') + '" data-act="toggle" data-field="onShelf" data-id="' + esc(p.id) + '" aria-pressed="' + p.onShelf + '">'
+        + '<span class="track"><i></i></span>' + tc(p.onShelf ? 'statusOn' : 'statusOff') + '</button>'
+        + '<button type="button" class="mini-toggle' + (p.isNew ? ' on' : '') + '" data-act="toggle" data-field="isNew" data-id="' + esc(p.id) + '">' + tc('newMark') + '</button>'
+        + '<button type="button" class="mini-toggle star' + (p.starred ? ' on' : '') + '" data-act="toggle" data-field="starred" data-id="' + esc(p.id) + '"'
+        + ' title="' + esc(tt('starMark')) + '" aria-label="' + esc(tt('starMark')) + '" aria-pressed="' + p.starred + '">'
+        + ic('star', 12, { fill: true, sw: 0 }) + '</button>';
+      return '<div class="swipe-wrap" data-swipe-id="' + esc(p.id) + '">' + swipeActionsHTML(p)
+        + '<article class="arow swipe-content' + (p.onShelf ? '' : ' is-off') + '">'
         + '<div class="arow-thumb"><img src="' + coverImg(p) + '" alt="" loading="lazy"></div>'
         + '<div class="arow-body">'
         + '<div class="arow-top"><div class="arow-name">' + nm(p.name) + '</div>'
         + '<div class="arow-price">' + money(p.price) + '</div></div>'
         + '<div class="arow-meta"><span>№ ' + esc(p.model) + '</span><span class="sep">·</span><span>' + esc(oneName(cat)) + '</span>'
         + (recs.length ? '<span class="stock-tag">' + tc('stockoutBadge') + ' ' + recs.length + '</span>' : '') + '</div>'
-        + '<div class="arow-controls">'
-        + '<button type="button" class="tgl' + (p.onShelf ? ' on' : '') + '" data-act="toggle" data-field="onShelf" data-id="' + esc(p.id) + '" aria-pressed="' + p.onShelf + '">'
-        + '<span class="track"><i></i></span>' + tc(p.onShelf ? 'statusOn' : 'statusOff') + '</button>'
-        + '<button type="button" class="mini-toggle' + (p.isNew ? ' on' : '') + '" data-act="toggle" data-field="isNew" data-id="' + esc(p.id) + '">' + tc('newMark') + '</button>'
-        + '<button type="button" class="mini-toggle star' + (p.starred ? ' on' : '') + '" data-act="toggle" data-field="starred" data-id="' + esc(p.id) + '"'
-        + ' title="' + esc(tt('starMark')) + '" aria-label="' + esc(tt('starMark')) + '" aria-pressed="' + p.starred + '">'
-        + ic('star', 12, { fill: true, sw: 0 }) + '</button>'
-        + '<div class="arow-actions">'
-        + '<a class="mini-btn" href="#/edit/' + esc(p.id) + '" aria-label="' + esc(tt('edit')) + '">' + ic('edit', 16) + '</a>'
-        + '<button type="button" class="mini-btn danger" data-act="del" data-id="' + esc(p.id) + '" aria-label="' + esc(tt('delete')) + '">' + ic('trash', 16) + '</button>'
-        + '</div></div></div></article>';
+        + '</div></article>'
+        + '<div class="swipe-switches">' + switches + '</div></div>';
     }).join('') + '</div>';
 }
 function accountsHTML() {
@@ -1529,6 +1634,7 @@ function accountsHTML() {
         + '<div class="acc-info"><b>' + esc(a.u) + '</b><small>' + t('createdOn') + ' ' + fmtDate(a.created) + '</small></div>'
         + (isSelf ? '<span class="mini-tag">' + t('you') + '</span>' : '')
         + '<div class="acc-actions">'
+        + '<button type="button" class="mini-btn" data-act="renameacc" data-u="' + esc(a.u) + '" aria-label="' + esc(tt('renameAccount')) + '">' + ic('user', 15) + '</button>'
         + '<button type="button" class="mini-btn" data-act="chpw" data-u="' + esc(a.u) + '" aria-label="' + esc(tt('changePwd')) + '">' + ic('lock', 15) + '</button>'
         + '<button type="button" class="mini-btn danger" data-act="delacc" data-u="' + esc(a.u) + '"' + (isSelf || state.admins.length <= 1 ? ' disabled' : '') + ' aria-label="' + esc(tt('delete')) + '">' + ic('trash', 15) + '</button>'
         + '</div></div>';
@@ -1601,6 +1707,7 @@ function categoryManagerHTML() {
     const count = state.products.filter((p) => p.category === c.id).length;
     return '<div class="cat-row"><div class="nm">' + nm(c) + '</div>'
       + '<small>' + count + ' ' + tc('pieces') + '</small>'
+      + '<button type="button" class="mini-btn" data-act="mgr-editcat" data-id="' + esc(c.id) + '" aria-label="' + esc(tt('editCategory')) + '" title="' + esc(tt('editCategory')) + '">' + ic('edit', 14) + '</button>'
       + '<button type="button" class="mini-btn danger" data-act="mgr-delcat" data-id="' + esc(c.id) + '"'
       + (count ? ' disabled title="' + esc(tt('catInUse')) + '"' : '') + ' aria-label="' + esc(tt('delete')) + '">' + ic('trash', 14) + '</button></div>';
   }).join('');
@@ -1641,22 +1748,65 @@ function addCategoryFromManager() {
   render();
   refreshCategoryManager();
 }
-async function deleteCategoryFromManager(id) {
+async function deleteCategoryFromManager(id, anchor) {
   const count = state.products.filter((p) => p.category === id).length;
   if (count) { toast(t('catInUse')); return; }
   const cat = catById(id);
-  const ok = await confirmDialog({
-    title: t('delCatTitle'),
-    html: '<b>' + esc(cat ? cat.zh : id) + '</b><br><br>' + t('delCatText'),
-    okText: t('confirmDel')
-  });
+  if (!cat) return;
+  const ok = await showPopconfirm(anchor, tt('delCatTitle'));
   if (!ok) return;
-  state.cats = state.cats.filter((c) => c.id !== id);
+  const index = state.cats.findIndex((c) => c.id === id);
+  if (index < 0) return;
+  const data = state.cats[index];
+  state.cats.splice(index, 1);
   state.homeSel = (state.homeSel || []).filter((v) => v !== id);
   state.adminSel = (state.adminSel || []).filter((v) => v !== id);
   saveCats();
-  toast(t('sCatDel'));
   render();
+  refreshCategoryManager();
+  showUndo('category', data, index);
+}
+function openCategoryEdit(id) {
+  const cat = catById(id);
+  if (!cat) return;
+  const wrap = openModal(
+    '<div class="modal-head"><h3>' + t('editCategory') + '</h3>'
+    + '<button type="button" class="modal-x" data-role="close" aria-label="close">' + ic('x', 16) + '</button></div>'
+    + '<div class="field"><label class="label" for="catEditZh">' + t('dictZh') + '</label>'
+    + '<input class="input" id="catEditZh" maxlength="' + LIMITS.category.zh + '" value="' + esc(cat.zh) + '" autocomplete="off"></div>'
+    + '<div class="field"><label class="label" for="catEditPt">' + t('dictPt') + '</label>'
+    + '<input class="input" id="catEditPt" maxlength="' + LIMITS.category.pt + '" value="' + esc(cat.pt) + '" autocomplete="off">'
+    + '<p class="ferr" id="catEditErr"></p></div>'
+    + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-role="no">' + t('cancel') + '</button>'
+    + '<button type="button" class="btn btn-primary" id="catEditSave">' + t('save') + '</button></div>'
+  );
+  const save = () => {
+    const zh = formVal('catEditZh');
+    const pt = formVal('catEditPt');
+    const err = document.getElementById('catEditErr');
+    const fail = (key, extra) => {
+      if (err) { err.textContent = tt(key) + (extra ? ' (' + extra + ')' : ''); err.style.display = 'block'; }
+    };
+    if (!zh) return fail('eCatName');
+    if (!pt) return fail('eCatPt');
+    if (zh.length > LIMITS.category.zh) return fail('eTooLong', LIMITS.category.zh);
+    if (pt.length > LIMITS.category.pt) return fail('eTooLong', LIMITS.category.pt);
+    if (state.cats.some((c) => c.id !== id && (c.zh === zh || String(c.pt).toLowerCase() === pt.toLowerCase()))) return fail('eCatDup');
+    cat.zh = zh;
+    cat.pt = pt;
+    saveCats();
+    closeModal(true);
+    toast(t('sCatSaved'));
+    render();
+    openCategoryManager();
+  };
+  document.getElementById('catEditSave').addEventListener('click', save);
+  ['catEditZh', 'catEditPt'].forEach((fid) => {
+    const inp = document.getElementById(fid);
+    if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+  });
+  wrap.querySelector('[data-role="close"]').addEventListener('click', () => closeModal(false));
+  wrap.querySelector('[data-role="no"]').addEventListener('click', () => closeModal(false));
 }
 function settingsHTML() {
   const s = state.settings;
@@ -1676,15 +1826,58 @@ function settingsHTML() {
     + '<p class="note">' + t('dataNote') + '</p>'
     + '<input type="file" id="importFile" accept="application/json,.json" hidden></section>';
 }
+let adminDrawerEl = null;
+function adminDrawerHTML() {
+  const items = [
+    { id: 'products', icon: 'grid', label: t('tabProducts') },
+    { id: 'accounts', icon: 'user', label: t('tabAccounts') },
+    { id: 'settings', icon: 'pin', label: t('tabSettings') },
+    { id: 'beautify', icon: 'sparkle', label: t('tabBeautify') }
+  ];
+  return '<div class="drawer-backdrop"></div><aside class="admin-drawer" role="dialog" aria-modal="true">'
+    + '<div class="drawer-head"><div class="drawer-title"><span class="drawer-ico">' + ic('lock', 18) + '</span>'
+    + '<div><b>' + t('adminTitle') + '</b><small>' + esc(state.session ? state.session.u : '') + '</small></div></div>'
+    + '<button type="button" class="drawer-close" data-act="drawer-close" aria-label="close">' + ic('x', 16) + '</button></div>'
+    + '<nav class="drawer-nav">' + items.map((x) =>
+      '<button type="button" class="drawer-tab' + (state.lastAdminTab === x.id ? ' on' : '') + '" data-act="drawer-tab" data-tab="' + x.id + '">'
+      + ic(x.icon, 18) + '<span>' + x.label + '</span>' + ic('arrowRight', 16) + '</button>').join('') + '</nav>'
+    + '<div class="drawer-foot"><button type="button" class="btn btn-ghost" data-act="logout">' + ic('logout', 16) + t('logout') + '</button></div>'
+    + '</aside>';
+}
+function openAdminDrawer() {
+  if (!state.session || adminDrawerEl) return;
+  const el = document.createElement('div');
+  el.className = 'drawer-shell';
+  el.innerHTML = adminDrawerHTML();
+  document.body.appendChild(el);
+  adminDrawerEl = el;
+  state.drawerOpen = true;
+  document.body.classList.add('locked');
+  el.querySelector('.drawer-backdrop').addEventListener('click', () => closeAdminDrawer());
+  requestAnimationFrame(() => el.classList.add('open'));
+}
+function closeAdminDrawer(immediate) {
+  if (!adminDrawerEl) return;
+  const el = adminDrawerEl;
+  adminDrawerEl = null;
+  state.drawerOpen = false;
+  el.classList.remove('open');
+  const done = () => {
+    if (el.parentNode) el.parentNode.removeChild(el);
+    if (!document.querySelector('.modal-wrap') && !document.querySelector('.pv-overlay')) document.body.classList.remove('locked');
+  };
+  if (immediate) done(); else setTimeout(done, 260);
+}
 function renderAdmin(tab) {
   const tabs = ['products', 'accounts', 'settings', 'beautify'];
   let key = tabs.indexOf(tab) >= 0 ? tab : 'products';
   if (tab === 'stockout') { state.adminView = 'stockout'; key = 'products'; }
+  state.lastAdminTab = key;
   const body = key === 'accounts' ? accountsHTML()
     : key === 'settings' ? settingsHTML()
       : key === 'beautify' ? beautifyHTML()
         : adminProductsHTML();
-  return topbar({ back: '#/', title: t('adminTitle'), hideAccount: true })
+  return topbar({ back: '#/', backAct: 'adminback', title: t('adminTitle'), hideAccount: true })
     + '<main class="wrap admin">'
     + '<div class="tabs">' + tabs.map((k) =>
       '<a class="tab' + (k === key ? ' on' : '') + '" href="#/admin/' + k + '">' + tabName(k) + '</a>').join('') + '</div>'
@@ -2028,6 +2221,90 @@ function toast(html) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
+let popconfirmEl = null;
+let popconfirmResolve = null;
+let popOutside = null;
+function closePopconfirm(result) {
+  if (!popconfirmEl) return;
+  const el = popconfirmEl;
+  const resolve = popconfirmResolve;
+  popconfirmEl = null;
+  popconfirmResolve = null;
+  if (popOutside) document.removeEventListener('click', popOutside, true);
+  popOutside = null;
+  if (el.parentNode) el.parentNode.removeChild(el);
+  if (resolve) resolve(result === true);
+}
+function showPopconfirm(anchor, text) {
+  if (!anchor) return Promise.resolve(false);
+  closePopconfirm(false);
+  return new Promise((resolve) => {
+    const el = document.createElement('div');
+    el.className = 'popconfirm';
+    el.innerHTML = '<p>' + esc(text || tt('popConfirmDelete')) + '</p>'
+      + '<div class="pc-actions"><button type="button" class="pc-no">' + t('cancel') + '</button>'
+      + '<button type="button" class="pc-yes">' + t('confirmDel') + '</button></div>';
+    document.body.appendChild(el);
+    const r = anchor.getBoundingClientRect();
+    const w = Math.min(220, innerWidth - 16);
+    el.style.width = w + 'px';
+    const h = el.offsetHeight;
+    el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+    let top = r.bottom + 8;
+    if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    el.style.top = top + 'px';
+    popconfirmEl = el;
+    popconfirmResolve = resolve;
+    el.addEventListener('click', (e) => e.stopPropagation());
+    el.querySelector('.pc-no').addEventListener('click', () => closePopconfirm(false));
+    el.querySelector('.pc-yes').addEventListener('click', () => closePopconfirm(true));
+    popOutside = (e) => { if (!el.contains(e.target)) closePopconfirm(false); };
+    setTimeout(() => { if (popconfirmEl === el) document.addEventListener('click', popOutside, true); }, 0);
+  });
+}
+let undoSnapshot = null;
+let undoTimer = 0;
+function hideUndo() {
+  clearTimeout(undoTimer);
+  undoSnapshot = null;
+  const bar = document.getElementById('undoBar');
+  if (!bar) return;
+  bar.hidden = true;
+  bar.innerHTML = '';
+}
+function showUndo(type, data, index) {
+  undoSnapshot = { type, data, index };
+  const bar = document.getElementById('undoBar');
+  if (!bar) return;
+  clearTimeout(undoTimer);
+  bar.hidden = false;
+  bar.innerHTML = '<span class="undo-text">' + t('deletedOne') + '</span>'
+    + '<button type="button" class="undo-btn" data-act="undo">' + t('undo') + '</button>'
+    + '<i class="undo-progress"></i>';
+  undoTimer = setTimeout(hideUndo, 3000);
+}
+function undoDelete() {
+  const s = undoSnapshot;
+  if (!s) return;
+  undoSnapshot = null;
+  if (s.type === 'product') {
+    state.products.splice(s.index, 0, s.data);
+    saveProducts();
+  } else if (s.type === 'category') {
+    state.cats.splice(s.index, 0, s.data);
+    saveCats();
+  } else if (s.type === 'account') {
+    state.admins.splice(s.index, 0, s.data);
+    saveAdmins();
+  } else if (s.type === 'dict') {
+    state.colorDict.splice(s.index, 0, s.data);
+    saveColorDict();
+  }
+  hideUndo();
+  render();
+  if (s.type === 'category') refreshCategoryManager();
+  toast(t('sUndone'));
+}
 
 /* ------------------------------------------------------------------ *
  * 16. 灯箱
@@ -2116,9 +2393,75 @@ function pageTitle(r) {
   if (r.name === 'form') return tt('formNew') + ' · XLZ';
   return 'XLZ · 服装档口产品展示 | Atacado';
 }
+function closeSwipes(except) {
+  $$('.swipe-wrap.open').forEach((w) => { if (!except || w !== except) w.classList.remove('open'); });
+}
+let swipeMovedAt = 0;
+function bindSwipes() {
+  $$('.swipe-wrap').forEach((wrap) => {
+    if (wrap.dataset.swipeBound) return;
+    wrap.dataset.swipeBound = '1';
+    const content = wrap.querySelector('.swipe-content');
+    if (!content) return;
+    let drag = null;
+    content.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      if (e.target.closest('button,a,input,select,textarea')) return;
+      drag = {
+        x: e.clientX, y: e.clientY, lastX: e.clientX,
+        base: wrap.classList.contains('open') ? -112 : 0,
+        moved: false
+      };
+      content.style.transition = 'none';
+    });
+    content.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (!drag.moved) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx)) { drag = null; content.style.transition = ''; return; }
+        drag.moved = true;
+        try { content.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      }
+      drag.lastX = e.clientX;
+      if (e.cancelable) e.preventDefault();
+      const v = Math.max(-112, Math.min(0, drag.base + dx));
+      content.style.transform = 'translateX(' + v + 'px)';
+    });
+    const end = () => {
+      if (!drag) return;
+      const moved = drag.moved;
+      const base = drag.base;
+      const dx = drag.lastX - drag.x;
+      drag = null;
+      content.style.transition = '';
+      content.style.transform = '';
+      if (!moved) return;
+      let open = base < 0;
+      if (base === 0 && dx < -40) open = true;
+      else if (base < 0 && dx > 40) open = false;
+      if (open) {
+        closeSwipes(wrap);
+        wrap.classList.add('open');
+      } else {
+        wrap.classList.remove('open');
+      }
+      swipeMovedAt = Date.now();
+    };
+    content.addEventListener('pointerup', end);
+    content.addEventListener('pointercancel', end);
+    content.addEventListener('click', (e) => {
+      if (Date.now() - swipeMovedAt < 350) return;
+      if (wrap.classList.contains('open') && !e.target.closest('button,a')) wrap.classList.remove('open');
+    });
+  });
+}
 function render() {
   applyFavicon();
+  hideUndo();
   const r = parseRoute();
+  if (state.drawerOpen) closeAdminDrawer(true);
   if ((r.name === 'admin' || r.name === 'form') && !state.session) {
     pendingRoute = location.hash || '#/admin/products';
     location.replace('#/login');
@@ -2140,6 +2483,7 @@ function render() {
 
   const app = document.getElementById('app');
   app.innerHTML = html;
+  bindSwipes();
   document.documentElement.lang = state.lang === 'pt' ? 'pt-BR' : 'zh-CN';
   document.title = pageTitle(r);
   if (key !== lastKey) {
@@ -2151,6 +2495,12 @@ function render() {
   if (r.name === 'login') {
     const u = document.getElementById('lgUser');
     if (u) setTimeout(() => u.focus({ preventScroll: true }), 140);
+  }
+  if (r.name === 'home' && state.session && state.openDrawerAfterHome) {
+    state.openDrawerAfterHome = false;
+    setTimeout(openAdminDrawer, 30);
+  } else if (r.name !== 'home') {
+    state.openDrawerAfterHome = false;
   }
 }
 function bindForm() {
@@ -2648,6 +2998,50 @@ function openAddAccount() {
   wrap.querySelector('[data-role="close"]').addEventListener('click', () => closeModal(false));
   wrap.querySelector('[data-role="no"]').addEventListener('click', () => closeModal(false));
 }
+function openRenameAccount(username) {
+  const acc = state.admins.find((a) => a.u === username);
+  if (!acc) return;
+  const wrap = openModal(
+    '<div class="modal-head"><h3>' + t('renameAccount') + '</h3>'
+    + '<button type="button" class="modal-x" data-role="close" aria-label="close">' + ic('x', 16) + '</button></div>'
+    + '<div class="field"><label class="label" for="ruUser">' + t('newUsername') + '</label>'
+    + '<input class="input" id="ruUser" maxlength="20" value="' + esc(acc.u) + '" autocomplete="off" autocapitalize="none" spellcheck="false"></div>'
+    + '<div class="field"><label class="label" for="ruPass">' + t('password') + '</label>'
+    + '<input class="input" id="ruPass" type="password" autocomplete="current-password">'
+    + '<p class="hint" style="margin:6px 0 0">' + t('currentPwdHint') + '</p>'
+    + '<p class="ferr" id="ruErr"></p></div>'
+    + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-role="no">' + t('cancel') + '</button>'
+    + '<button type="button" class="btn btn-primary" id="ruSave">' + t('save') + '</button></div>'
+  );
+  const save = () => {
+    const nu = formVal('ruUser');
+    const pwd = ($('#ruPass') || {}).value || '';
+    const err = document.getElementById('ruErr');
+    const fail = (key) => { if (err) { err.textContent = tt(key); err.style.display = 'block'; } };
+    if (nu.length < 2 || nu.length > 20) return fail('eUserLen');
+    if (state.admins.some((a) => a !== acc && a.u.toLowerCase() === nu.toLowerCase())) return fail('eUserDup');
+    if (acc.h !== hashPwd(acc.u, pwd)) return fail('ePwdWrong');
+    const oldU = acc.u;
+    const oldH = acc.h;
+    acc.u = nu;
+    acc.h = hashPwd(nu, pwd);
+    if (!saveAdmins()) { acc.u = oldU; acc.h = oldH; return; }
+    if (state.session && state.session.u === oldU) {
+      state.session.u = nu;
+      writeLS(KEY.session, state.session);
+    }
+    closeModal(true);
+    toast(t('sUserRenamed'));
+    render();
+  };
+  document.getElementById('ruSave').addEventListener('click', save);
+  ['ruUser', 'ruPass'].forEach((fid) => {
+    const inp = document.getElementById(fid);
+    if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+  });
+  wrap.querySelector('[data-role="close"]').addEventListener('click', () => closeModal(false));
+  wrap.querySelector('[data-role="no"]').addEventListener('click', () => closeModal(false));
+}
 function openChangePwd(username) {
   const acc = state.admins.find((a) => a.u === username);
   if (!acc) return;
@@ -2693,16 +3087,19 @@ function openChangePwd(username) {
 async function deleteAccount(username) {
   if (state.admins.length <= 1) { toast(t('eLastAcc')); return; }
   if (state.session && state.session.u === username) { toast(t('eSelf')); return; }
+  const index = state.admins.findIndex((a) => a.u === username);
+  if (index < 0) return;
   const ok = await confirmDialog({
     title: t('delAccountTitle'),
     html: '<b>' + esc(username) + '</b><br><br>' + t('delAccountText'),
     okText: t('confirmDel')
   });
   if (!ok) return;
-  state.admins = state.admins.filter((a) => a.u !== username);
-  if (!saveAdmins()) return;
-  toast(t('sAccountDel'));
+  const data = state.admins[index];
+  state.admins.splice(index, 1);
+  if (!saveAdmins()) { state.admins.splice(index, 0, data); return; }
   render();
+  showUndo('account', data, index);
 }
 async function deleteProduct(id) {
   const p = state.products.find((x) => x.id === id);
@@ -2713,12 +3110,19 @@ async function deleteProduct(id) {
     okText: t('confirmDel')
   });
   if (!ok) return;
-  state.products = state.products.filter((x) => x.id !== id);
-  if (!saveProducts()) { state.products = readLS(KEY.products, []) || []; return; }
-  toast(t('sDeleted'));
+  const index = state.products.findIndex((x) => x.id === id);
+  if (index < 0) return;
+  const data = state.products[index];
+  state.products.splice(index, 1);
+  if (!saveProducts()) { state.products.splice(index, 0, data); return; }
   const r = parseRoute();
-  if (r.name === 'detail' && r.id === id) go('#/');
-  else render();
+  if (r.name === 'detail' && r.id === id) {
+    go('#/');
+    setTimeout(() => showUndo('product', data, index), 80);
+  } else {
+    render();
+    showUndo('product', data, index);
+  }
 }
 function toggleProductFlag(id, field) {
   const p = state.products.find((x) => x.id === id);
@@ -2943,26 +3347,24 @@ function openDictEditor(id) {
   wrap.querySelector('[data-role="close"]').addEventListener('click', () => closeModal(false));
   wrap.querySelector('[data-role="no"]').addEventListener('click', () => closeModal(false));
 }
-async function deleteDictColor(id) {
+async function deleteDictColor(id, anchor) {
   const entry = dictById(id);
   if (!entry) return;
   const used = state.products.some((p) => (p.colors || []).some((c) => c.dictId === id));
   if (used) { toast(t('dictInUse')); return; }
-  const ok = await confirmDialog({
-    title: t('delColorTitle'),
-    html: '<b>' + esc(entry.zh) + '</b><br><br>' + t('delColorText'),
-    okText: t('confirmDel'),
-    danger: true
-  });
+  const ok = await showPopconfirm(anchor, tt('delColorTitle'));
   if (!ok) return;
-  state.colorDict = state.colorDict.filter((c) => c.id !== id);
+  const index = state.colorDict.findIndex((c) => c.id === id);
+  if (index < 0) return;
+  const data = state.colorDict[index];
+  state.colorDict.splice(index, 1);
   saveColorDict();
-  toast(t('sDictDel'));
   render();
+  showUndo('dict', data, index);
 }
 function exportData() {
   const data = {
-    app: 'xlz-showcase', version: 3, at: new Date().toISOString(),
+    app: 'xlz-showcase', version: 4, at: new Date().toISOString(),
     products: state.products, admins: state.admins, cats: state.cats,
     settings: state.settings, colorDict: state.colorDict
   };
@@ -3017,6 +3419,18 @@ function onClick(e) {
       writeLS(KEY.lang, state.lang);
       render();
       break;
+    case 'preview': {
+      const id = el.getAttribute('data-id');
+      if (id) openProductPreview(id, el.closest('.card'));
+      break;
+    }
+    case 'pvclose': closeProductPreview(false); break;
+    case 'pvopen': {
+      const id = el.getAttribute('data-id');
+      closeProductPreview(true);
+      if (id) go('#/p/' + id);
+      break;
+    }
     case 'open': {
       const id = el.getAttribute('data-id');
       if (id) go('#/p/' + id);
@@ -3043,7 +3457,15 @@ function onClick(e) {
         b.classList.toggle('on', on);
         b.setAttribute('aria-pressed', String(on));
       });
+      const panel = el.closest('.filter-panel');
+      setFilterPanelOpen(panel, false);
+      centerFilterChip(panel, id);
       refreshFeed();
+      break;
+    }
+    case 'filtertoggle': {
+      const panel = el.closest('.filter-panel');
+      if (panel) setFilterPanelOpen(panel, !panel.classList.contains('open'));
       break;
     }
     case 'filterclear': {
@@ -3053,6 +3475,9 @@ function onClick(e) {
         b.classList.toggle('on', on);
         b.setAttribute('aria-pressed', String(on));
       });
+      const panel = el.closest('.filter-panel');
+      setFilterPanelOpen(panel, false);
+      centerFilterChip(panel, 'all');
       refreshFeed();
       break;
     }
@@ -3098,8 +3523,24 @@ function onClick(e) {
     }
     case 'del': deleteProduct(el.getAttribute('data-id')); break;
     case 'toggle': toggleProductFlag(el.getAttribute('data-id'), el.getAttribute('data-field')); break;
-    case 'logout': logout(); break;
+    case 'logout': closeAdminDrawer(true); logout(); break;
+    case 'undo': undoDelete(); break;
+    case 'admin-drawer':
+      if (state.drawerOpen) closeAdminDrawer(); else openAdminDrawer();
+      break;
+    case 'drawer-close': closeAdminDrawer(); break;
+    case 'drawer-tab': {
+      const tab = el.getAttribute('data-tab') || 'products';
+      closeAdminDrawer(true);
+      go('#/admin/' + tab);
+      break;
+    }
+    case 'adminback':
+      state.openDrawerAfterHome = true;
+      go('#/');
+      break;
     case 'addacc': openAddAccount(); break;
+    case 'renameacc': openRenameAccount(el.getAttribute('data-u')); break;
     case 'chpw': openChangePwd(el.getAttribute('data-u')); break;
     case 'delacc': deleteAccount(el.getAttribute('data-u')); break;
     case 'doLogin': doLogin(); break;
@@ -3143,11 +3584,13 @@ function onClick(e) {
         else state.adminSel.push(id);
       }
       render();
+      setTimeout(() => centerFilterChip(document.querySelector('.filter-panel[data-panel="admin"]'), id), 30);
       break;
     }
     case 'adminfilterclear':
       state.adminSel = [];
       render();
+      setTimeout(() => centerFilterChip(document.querySelector('.filter-panel[data-panel="admin"]'), 'all'), 30);
       break;
     case 'adminview':
       state.adminView = el.getAttribute('data-view') === 'stockout' ? 'stockout' : 'library';
@@ -3156,10 +3599,11 @@ function onClick(e) {
     case 'managecats': openCategoryManager(); break;
     case 'mgr-close': closeModal(true); break;
     case 'mgr-addcat': addCategoryFromManager(); break;
-    case 'mgr-delcat': deleteCategoryFromManager(el.getAttribute('data-id')); break;
+    case 'mgr-editcat': openCategoryEdit(el.getAttribute('data-id')); break;
+    case 'mgr-delcat': deleteCategoryFromManager(el.getAttribute('data-id'), el); break;
     case 'adddict': openDictEditor(null); break;
     case 'editdict': openDictEditor(el.getAttribute('data-id')); break;
-    case 'deldict': deleteDictColor(el.getAttribute('data-id')); break;
+    case 'deldict': deleteDictColor(el.getAttribute('data-id'), el); break;
     case 'logopick': {
       const f = document.getElementById('logoFile');
       if (f) f.click();
@@ -3346,6 +3790,16 @@ loadAll();
 window.addEventListener('hashchange', render);
 document.addEventListener('click', onClick);
 document.addEventListener('input', onInput);
+document.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('.swipe-wrap.open')) return;
+  closeSwipes();
+}, true);
+document.addEventListener('click', (e) => {
+  if (Date.now() - swipeMovedAt < 350 && !e.target.closest('.swipe-actions')) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
 document.addEventListener('keydown', onKey);
 document.addEventListener('change', (e) => {
   if (e.target && e.target.id === 'fCat' && F) F.data.category = e.target.value;
