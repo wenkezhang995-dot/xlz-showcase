@@ -182,8 +182,8 @@ const I18N = {
   notFound: ['产品不存在或已下架', 'Produto indisponível'],
   price: ['售价', 'Preço'],
   wholesale: ['批发价', 'Preço de atacado'],
+  wholesaleQuote: ['联系商家获取精确报价', 'Fale com a loja para um orçamento exato'],
   contactSeller: ['联系商家', 'Contatar loja'],
-  wholesaleHint: ['选填；选择「联系商家」时显示按钮', 'Opcional; mostra um botão ao escolher "Contatar loja"'],
   eWholesale: ['请填写有效的批发价（最多两位小数）', 'Informe um preço de atacado válido (até 2 casas)'],
   socialTitle: ['社交账号', 'Redes sociais'],
   socialHint: ['留空不显示；二维码支持 JPG / PNG / WebP，≤5MB', 'Vazio não aparece; QR em JPG / PNG / WebP, ≤5MB'],
@@ -323,11 +323,14 @@ const I18N = {
   emptyHeader: ['登录后可添加文案', 'Faça login para adicionar o texto'],
   headerHint: ['中葡分别填写；留空时展示提示文案', 'Preencha chinês e português; vazio mostra o texto padrão'],
   chooseColor: ['选择词典颜色', 'Escolha uma cor do dicionário'],
-  customColor: ['自定义颜色', 'Cor personalizada'],
-  customColorHint: ['自定义颜色必须填写中文和葡文', 'Cor personalizada exige chinês e português'],
+  colorDictManageHint: ['颜色统一在「页面美化 → 颜色词典」维护；此处只能选择已收录颜色', 'As cores são gerenciadas em Aparência → Dicionário de cores; aqui só é possível escolher cores cadastradas'],
+  colorSearchPh: ['搜索颜色（中文 / 葡文）', 'Buscar cor (chinês / português)'],
+  colorSearchNone: ['没有匹配的颜色', 'Nenhuma cor encontrada'],
+  colorAllUsed: ['暂无可选颜色（词典中的颜色都已添加）', 'Sem cores disponíveis (todas já foram adicionadas)'],
   eTooLong: ['超过字符限制', 'Texto muito longo'],
   eColorZh: ['请填写中文颜色名', 'Informe a cor em chinês'],
   eColorPt: ['请填写葡文颜色名', 'Informe a cor em português'],
+  eColorDictOnly: ['请移除自定义颜色，并从词典重新选择', 'Remova cores personalizadas e escolha do dicionário'],
   eDictDup: ['词典中已存在该颜色', 'Cor já existe no dicionário'],
   eTagDup: ['该标签已存在', 'Tag já adicionada'],
   eTagFields: ['请填写标签中文与葡文', 'Informe a tag em chinês e português'],
@@ -607,7 +610,7 @@ function seedProducts() {
         { zh: '米色', pt: 'Bege', stock: { P: true, M: true, G: true } },
         { zh: '黑色', pt: 'Preto', stock: { P: true, M: false, G: true } }
       ],
-      wholesale: { type: 'contact', value: null },
+      wholesale: { type: 'price', value: null },
       art: { kind: 'cardigan', pal: ['#D6BF9C', '#B99E77', '#EFE5D3'] }, starred: true, age: 9
     }),
     makeProduct({
@@ -743,10 +746,10 @@ function migrateProduct(p) {
     if (i.colorId && !p.colors.some((c) => c.id === i.colorId)) { i.colorId = null; changed = true; }
   });
   const w = p.wholesale;
-  if (!w || typeof w !== 'object' || (w.type !== 'price' && w.type !== 'contact')) {
+  if (!w || typeof w !== 'object' || w.type !== 'price') {
     p.wholesale = { type: 'price', value: null };
     changed = true;
-  } else if (w.type === 'price' && w.value != null) {
+  } else if (w.value != null) {
     const num = Number(w.value);
     if (!isFinite(num) || num < 0) { w.value = null; changed = true; }
     else if (num !== w.value) { w.value = num; changed = true; }
@@ -1282,14 +1285,10 @@ function refreshFeed() {
  * ------------------------------------------------------------------ */
 function wholesaleHTML(p) {
   const w = p.wholesale || {};
-  if (w.type === 'contact') {
-    return '<div class="wholesale-line"><span class="w-label">' + t('wholesale') + '</span>'
-      + '<button type="button" class="w-contact" data-act="scroll-contact">' + ic('phone', 14) + t('contactSeller') + '</button></div>';
-  }
-  if (w.type === 'price' && typeof w.value === 'number' && isFinite(w.value)) {
-    return '<div class="wholesale-line"><span class="w-label">' + t('wholesale') + '</span><b>' + money(w.value) + '</b></div>';
-  }
-  return '';
+  const has = w.type === 'price' && typeof w.value === 'number' && isFinite(w.value);
+  return '<div class="wholesale-line"><span class="w-label">' + t('wholesale') + '</span>'
+    + (has ? '<b>' + money(w.value) + '</b>' : '<span class="w-quote">' + t('wholesaleQuote') + '</span>')
+    + '<button type="button" class="w-contact" data-act="scroll-contact">' + ic('phone', 14) + t('contactSeller') + '</button></div>';
 }
 function stockAreaHTML(p) {
   const sizes = SIZE_ORDER.filter((s) => p.sizes.indexOf(s) >= 0);
@@ -1735,8 +1734,7 @@ function initForm(product) {
       name: { zh: (src.name && src.name.zh) || '', pt: (src.name && src.name.pt) || '' },
       model: src.model || '',
       price: src.price === 0 || src.price ? String(src.price).replace('.', ',') : '',
-      wholesaleType: (src.wholesale && src.wholesale.type === 'contact') ? 'contact' : 'price',
-      wholesaleValue: (src.wholesale && src.wholesale.type === 'price' && src.wholesale.value != null)
+      wholesaleValue: (src.wholesale && src.wholesale.value != null)
         ? String(src.wholesale.value).replace('.', ',') : '',
       sizes: (src.sizes || []).slice(),
       colors: normalizeColorsForForm(src.colors),
@@ -1774,23 +1772,10 @@ function colorsEditorHTML() {
     + '<span class="cc-name">' + esc(c.zh) + '</span>'
     + (c.pt ? '<span class="cc-pt">' + esc(c.pt) + '</span>' : '')
     + '<button type="button" class="ce-rm" data-act="rmcolor" data-i="' + i + '" aria-label="' + esc(tt('delete')) + '">' + ic('x', 12) + '</button></span>').join('');
-  const used = new Set(F.data.colors.map((c) => c.dictId).filter(Boolean));
-  const options = state.colorDict.filter((d) => !used.has(d.id))
-    .map((d) => '<option value="' + esc(d.id) + '">' + esc(d.zh) + ' · ' + esc(d.pt) + '</option>').join('');
   return (F.data.colors.length ? '<div class="color-chips">' + chips + '</div>' : '<p class="hint">' + t('noColors') + '</p>')
-    + '<div class="color-add">'
-    + '<select class="input" id="colorPick"><option value="">' + esc(tt('chooseColor')) + '</option>' + options + '</select>'
-    + '<button type="button" class="btn btn-green" data-act="adddictcolor" aria-label="' + esc(tt('addDictColor')) + '">' + ic('plus', 20) + '</button>'
-    + '</div>'
-    + '<div class="color-custom">'
-    + '<p class="label" style="margin-top:12px">' + t('customColor') + '</p>'
-    + '<div class="two">'
-    + '<input class="input" id="newColorZh" maxlength="' + LIMITS.color.zh + '" placeholder="' + esc(tt('dictZh')) + '" autocomplete="off">'
-    + '<input class="input" id="newColorPt" maxlength="' + LIMITS.color.pt + '" placeholder="' + esc(tt('dictPt')) + '" autocomplete="off">'
-    + '</div>'
-    + '<p class="hint">' + t('customColorHint') + '</p>'
-    + '<button type="button" class="btn btn-ghost btn-sm" data-act="addcustomcolor" style="margin-top:8px">' + ic('plus', 16) + t('addDictColor') + '</button>'
-    + '</div>';
+    + '<p class="hint color-dict-hint">' + t('colorDictManageHint') + '</p>'
+    + '<div class="color-add"><button type="button" class="btn btn-green btn-sm" data-act="pickcolor">'
+    + ic('plus', 16) + t('chooseColor') + '</button></div>';
 }
 function imageEditorHTML(i) {
   const img = F.data.images[i];
@@ -1929,11 +1914,8 @@ function renderForm(editId) {
     + '<input class="input" id="fPrice" data-f="price" inputmode="decimal" placeholder="79,90" value="' + esc(d.price) + '" autocomplete="off">'
     + '<p class="ferr"></p></div></div>'
     + '<div class="field"><label class="label" for="fWholesale">' + t('wholesale') + '</label>'
-    + '<p class="hint" style="margin:-2px 0 8px">' + t('wholesaleHint') + '</p>'
-    + '<div class="wholesale-field">'
-    + '<input class="input" id="fWholesale" data-f="wholesaleValue" inputmode="decimal" placeholder="45,90" value="' + esc(d.wholesaleValue) + '" autocomplete="off"' + (d.wholesaleType === 'contact' ? ' disabled' : '') + '>'
-    + '<button type="button" class="chip-contact' + (d.wholesaleType === 'contact' ? ' on' : '') + '" data-act="toggle-wholesale" aria-pressed="' + (d.wholesaleType === 'contact') + '">' + ic('phone', 14) + t('contactSeller') + '</button>'
-    + '</div><p class="ferr"></p></div>'
+    + '<input class="input" id="fWholesale" data-f="wholesaleValue" inputmode="decimal" placeholder="45,90" value="' + esc(d.wholesaleValue) + '" autocomplete="off">'
+    + '<p class="ferr"></p></div>'
     + '</section>'
     + '<section class="sect"><div class="sect-head"><span class="num">2</span><h3>' + t('fImages') + '</h3><span class="hint">' + t('photoHint') + '</span></div>'
     + '<p class="hint" style="margin:-4px 0 10px">' + t('imageHint') + '</p>'
@@ -2206,34 +2188,55 @@ function formVal(id) {
   const el = document.getElementById(id);
   return el ? String(el.value || '').trim() : '';
 }
-function addDictColor() {
+function addDictColorToProduct(id) {
   if (!F) return;
-  const id = formVal('colorPick');
-  if (!id) { addCustomColor(); return; }
   const d = dictById(id);
   if (!d) return;
   if (F.data.colors.some((c) => c.dictId === id)) { toast(t('eColorDup')); return; }
   const stock = {};
   F.data.sizes.forEach((s) => { stock[s] = true; });
   F.data.colors.push({ id: uid('col'), dictId: id, zh: d.zh, pt: d.pt, stock });
+  closeModal(true);
   renderColors();
   renderMatrix();
 }
-function addCustomColor() {
+function openColorPicker() {
   if (!F) return;
-  const zh = formVal('newColorZh');
-  const pt = formVal('newColorPt');
-  clearFieldError('colorErr');
-  if (!zh) { setFieldError('colorErr', 'eColorZh'); return; }
-  if (zh.length > LIMITS.color.zh) { setFieldError('colorErr', 'eTooLong', LIMITS.color.zh); return; }
-  if (!pt) { setFieldError('colorErr', 'eColorPt'); return; }
-  if (pt.length > LIMITS.color.pt) { setFieldError('colorErr', 'eTooLong', LIMITS.color.pt); return; }
-  if (F.data.colors.some((c) => c.zh === zh || (c.pt && c.pt.toLowerCase() === pt.toLowerCase()))) { toast(t('eColorDup')); return; }
-  const stock = {};
-  F.data.sizes.forEach((s) => { stock[s] = true; });
-  F.data.colors.push({ id: uid('col'), dictId: null, zh, pt, stock });
-  renderColors();
-  renderMatrix();
+  const used = new Set(F.data.colors.map((c) => c.dictId).filter(Boolean));
+  const available = state.colorDict.filter((d) => !used.has(d.id));
+  const wrap = openModal(
+    '<div class="modal-head"><h3>' + t('chooseColor') + '</h3>'
+    + '<button type="button" class="modal-x" data-role="close" aria-label="close">' + ic('x', 16) + '</button></div>'
+    + (available.length
+      ? '<div class="field"><input class="input" id="colorSearch" type="search" placeholder="' + esc(tt('colorSearchPh')) + '" autocomplete="off"></div>'
+        + '<div class="color-pick-list" id="colorPickList"></div>'
+      : '<p class="hint">' + t('colorAllUsed') + '</p>')
+    + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-role="no">' + t('cancel') + '</button></div>'
+  );
+  wrap.querySelector('[data-role="close"]').addEventListener('click', () => closeModal(false));
+  wrap.querySelector('[data-role="no"]').addEventListener('click', () => closeModal(false));
+  const input = document.getElementById('colorSearch');
+  const list = document.getElementById('colorPickList');
+  if (!input || !list) return;
+  const render = () => {
+    const q = String(input.value || '').trim().toLowerCase();
+    const items = available.filter((d) => !q || String(d.zh).toLowerCase().indexOf(q) >= 0 || String(d.pt).toLowerCase().indexOf(q) >= 0);
+    if (!items.length) {
+      list.innerHTML = '<p class="hint color-empty">' + t('colorSearchNone') + '</p>';
+      return;
+    }
+    list.innerHTML = items.map((d) => '<button type="button" class="color-pick-item" data-act="pickdictcolor" data-id="' + esc(d.id) + '">'
+      + '<span class="dot" style="background:' + esc(d.hex || '#C9C4B5') + '"></span>'
+      + '<span class="cp-zh">' + esc(d.zh) + '</span><span class="cp-pt">' + esc(d.pt) + '</span></button>').join('');
+  };
+  input.addEventListener('input', render);
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const first = list.querySelector('[data-act="pickdictcolor"]');
+    if (first) first.click();
+  });
+  render();
 }
 function compressImage(file) {
   return new Promise((resolve, reject) => {
@@ -2488,9 +2491,7 @@ function saveForm() {
   const price = parseFloat(String(d.price || '').replace(',', '.'));
   const wRaw = String(d.wholesaleValue || '').trim();
   let wholesale = { type: 'price', value: null };
-  if (d.wholesaleType === 'contact') {
-    wholesale = { type: 'contact', value: null };
-  } else if (wRaw) {
+  if (wRaw) {
     if (!/^\d+([.,]\d{1,2})?$/.test(wRaw)) {
       errs.push(['fWholesale', 'eWholesale']);
     } else {
@@ -2510,6 +2511,7 @@ function saveForm() {
     (tg.zh || '').length > LIMITS.specialTag.zh || (tg.pt || '').length > LIMITS.specialTag.pt));
   if (badTag) errs.push(['imgErr', 'eTooLong', LIMITS.specialTag.zh + '/' + LIMITS.specialTag.pt]);
   if (!d.colors.length) errs.push(['colorErr', 'eColors']);
+  else if (d.colors.some((c) => !c.dictId)) errs.push(['colorErr', 'eColorDictOnly']);
   else {
     const badColor = d.colors.find((c) => !c.zh || c.zh.length > LIMITS.color.zh || !c.pt || c.pt.length > LIMITS.color.pt);
     if (badColor) {
@@ -3106,15 +3108,6 @@ function onClick(e) {
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       break;
     }
-    case 'toggle-wholesale': {
-      if (!F) break;
-      F.data.wholesaleType = F.data.wholesaleType === 'contact' ? 'price' : 'contact';
-      const inp = document.getElementById('fWholesale');
-      if (inp) inp.disabled = F.data.wholesaleType === 'contact';
-      el.classList.toggle('on', F.data.wholesaleType === 'contact');
-      el.setAttribute('aria-pressed', String(F.data.wholesaleType === 'contact'));
-      break;
-    }
     case 'saveset': saveStoreSettings(); break;
     case 'saveheader': saveHeaderSettings(); break;
     case 'savesocial': saveSocialSettings(); break;
@@ -3256,9 +3249,8 @@ function onClick(e) {
       closeModal(true);
       if (F) renderImages();
       break;
-    case 'adddictcolor': addDictColor(); break;
-    case 'addcustomcolor': addCustomColor(); break;
-    case 'addcolor': addCustomColor(); break;
+    case 'pickcolor': openColorPicker(); break;
+    case 'pickdictcolor': addDictColorToProduct(el.getAttribute('data-id')); break;
     case 'rmcolor': {
       if (!F) break;
       const rmIndex = Number(el.getAttribute('data-i'));
@@ -3336,7 +3328,6 @@ function onKey(e) {
   }
   if (e.key === 'Enter' && e.target) {
     const id = e.target.id;
-    if (id === 'newColorZh' || id === 'newColorPt') { e.preventDefault(); addCustomColor(); }
     if (id === 'newTagZh' || id === 'newTagPt') { e.preventDefault(); addImageTag(); }
   }
   if ((e.key === 'Enter' || e.key === ' ') && e.target) {

@@ -857,13 +857,21 @@ textarea.input{height:auto;min-height:80px;padding:12px 14px;resize:vertical;lin
 }
 .admin-filters{margin:0 0 14px}
 .gal-tags{
-  position:absolute;left:12px;right:58px;bottom:64px;z-index:2;display:flex;flex-wrap:wrap;gap:5px;
+  position:absolute;left:14px;right:14px;bottom:60px;z-index:2;display:flex;flex-wrap:wrap;gap:7px;
   pointer-events:none;
 }
 .gal-tag{
-  padding:4px 8px;border-radius:999px;background:rgba(0,40,16,.62);color:#fff;
-  font-size:9.5px;font-weight:700;letter-spacing:.02em;
-  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  padding:7px 11px;border-radius:999px;background:rgba(0,30,12,.82);color:#fff;
+  font-size:12px;font-weight:800;letter-spacing:.01em;line-height:1.2;
+  border:1px solid rgba(255,255,255,.3);
+  box-shadow:0 4px 16px rgba(0,0,0,.28);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+}
+.gal-tag .tg-zh{font-size:.8em;font-weight:700;opacity:.9;margin-right:.3em}
+.gal-tag .tg-pt{font-weight:900}
+@media(max-width:400px){
+  .gal-tags{left:12px;right:12px;bottom:58px;gap:6px}
+  .gal-tag{font-size:11.5px;padding:6px 10px}
 }
 .foot-brand b .nm{display:inline-flex;align-items:baseline;gap:.35em}
 .foot-brand b .nm .zh{display:inline;font-size:.7em;margin:0;opacity:.72}
@@ -1008,6 +1016,19 @@ textarea.input{height:auto;min-height:80px;padding:12px 14px;resize:vertical;lin
 .crop-tools .btn{min-height:34px;padding:0 10px;font-size:11px}
 .crop-zoom{display:flex;align-items:center;gap:7px;flex:1;min-width:130px;font-size:9.5px;font-weight:800;color:var(--muted);letter-spacing:.04em}
 .crop-zoom input{flex:1;min-width:0;accent-color:var(--green)}
+
+/* ---------- 20. 颜色词典选择 / 批发价常驻联系入口 ---------- */
+.color-add .btn{min-height:42px;width:auto;padding:0 14px;flex:none}
+.color-dict-hint{margin:8px 0 0}
+.color-pick-list{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--cream);margin-top:8px}
+.color-pick-item{display:flex;align-items:center;gap:9px;width:100%;padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;background:transparent}
+.color-pick-item:last-child{border-bottom:0}
+.color-pick-item:active{background:rgba(0,156,59,.08)}
+.color-pick-item .dot{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
+.color-pick-item .cp-zh{font-size:13px;font-weight:800}
+.color-pick-item .cp-pt{font-size:11px;font-weight:600;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.color-empty{margin:10px 2px}
+.wholesale-line .w-quote{font-size:12.5px;font-weight:800;color:var(--ink);line-height:1.35;max-width:200px}
 
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
