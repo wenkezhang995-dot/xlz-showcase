@@ -364,7 +364,7 @@ const I18N = {
   eLogin: ['账号或密码错误', 'Usuário ou senha incorretos'],
   eUserExists: ['该账号已存在', 'Usuário já existe'],
   eUserShort: ['账号至少 2 位', 'Usuário com no mínimo 2 caracteres'],
-  ePwdShort: ['密码至少 4 位', 'Senha com no mínimo 4 caracteres'],
+  ePwdShort: ['密码至少 6 位', 'Senha com no mínimo 6 caracteres'],
   ePwdMatch: ['两次输入的密码不一致', 'As senhas não coincidem'],
   ePwdWrong: ['当前密码不正确', 'Senha atual incorreta'],
   eSelf: ['不能删除当前登录的账号', 'Não é possível excluir a conta atual'],
@@ -395,6 +395,8 @@ const I18N = {
   currentPwdHint: ['输入该账号当前密码，以按新用户名重算登录校验', 'Informe a senha atual para recalcular o acesso com o novo usuário'],
   eUserLen: ['用户名需 2–20 个字符', 'Usuário deve ter 2–20 caracteres'],
   eUserDup: ['用户名已存在', 'Usuário já existe'],
+  eUserChars: ['用户名仅限 2–20 位字母、数字、点、下划线或短横线', 'Usuário: 2–20 letras, números, ponto, _ ou -'],
+  eCloud: ['云端保存失败，请检查网络', 'Falha ao salvar na nuvem'],
   editCategory: ['编辑品类', 'Editar categoria'],
   moreFilters: ['更多筛选', 'Mais filtros'],
   deletedOne: ['已删除 1 项', '1 item excluído'],
@@ -700,22 +702,35 @@ function writeLS(key, val) {
   try { localStorage.setItem(key, JSON.stringify(val)); return true; }
   catch (e) { return false; }
 }
+function cloudOn() {
+  return !!(window.XLZCloud && window.XLZCloud.enabled);
+}
+function cloudAdmin() {
+  return !!(cloudOn() && window.XLZCloud.profile);
+}
 function saveProducts() {
-  try { localStorage.setItem(KEY.products, JSON.stringify(state.products)); return true; }
+  try { localStorage.setItem(KEY.products, JSON.stringify(state.products)); }
   catch (e) { toast(t('eQuota')); return false; }
+  if (cloudAdmin()) window.XLZCloud.saveProducts(state.products);
+  return true;
 }
 function saveAdmins() {
-  try { localStorage.setItem(KEY.admins, JSON.stringify(state.admins)); return true; }
-  catch (e) { toast(t('eQuota')); return false; }
+  return true;
 }
 function saveSettings() {
-  return writeLS(KEY.settings, state.settings);
+  const ok = writeLS(KEY.settings, state.settings);
+  if (cloudAdmin()) window.XLZCloud.saveSettings(state.settings);
+  return ok;
 }
 function saveCats() {
-  return writeLS(KEY.cats, state.cats);
+  const ok = writeLS(KEY.cats, state.cats);
+  if (cloudAdmin()) window.XLZCloud.saveCats(state.cats);
+  return ok;
 }
 function saveColorDict() {
-  return writeLS(KEY.colorDict, state.colorDict);
+  const ok = writeLS(KEY.colorDict, state.colorDict);
+  if (cloudAdmin()) window.XLZCloud.saveColorDict(state.colorDict);
+  return ok;
 }
 function migrateProduct(p) {
   let changed = false;
@@ -804,12 +819,53 @@ function loadAll() {
   }
 
   const s = readLS(KEY.session, null);
-  state.session = (s && s.u && s.exp > now() && state.admins.some((a) => a.u === s.u))
+  state.session = (!cloudOn() && s && s.u && s.exp > now() && state.admins.some((a) => a.u === s.u))
     ? { u: s.u, exp: s.exp } : null;
 
   const valid = ['new', 'hot'].concat(state.cats.map((c) => c.id));
   state.homeSel = (state.homeSel || []).filter((v) => valid.indexOf(v) >= 0);
   state.adminSel = (state.adminSel || []).filter((v) => valid.indexOf(v) >= 0);
+}
+
+function productFromRow(r) {
+  const ts = Date.parse(r.created_at || '') || now();
+  return {
+    id: r.id,
+    category: r.category_id,
+    name: { zh: r.name_zh || '', pt: r.name_pt || '' },
+    model: r.model || '',
+    price: Number(r.price) || 0,
+    sizes: Array.isArray(r.sizes) ? r.sizes : [],
+    colors: Array.isArray(r.colors) ? r.colors : [],
+    images: Array.isArray(r.images) ? r.images : [],
+    wholesale: { type: 'price', value: r.wholesale == null ? null : Number(r.wholesale) },
+    onShelf: !!r.on_shelf,
+    isNew: !!r.is_new,
+    starred: !!r.starred,
+    createdAt: ts
+  };
+}
+function applyCloudStore(store) {
+  state.cats = (store.cats || []).map((c) => ({ id: c.id, zh: c.zh || '', pt: c.pt || '' }));
+  if (!state.cats.length) state.cats = DEFAULT_CATS.map((c) => ({ ...c }));
+  state.colorDict = (store.colorDict || []).map((c) => ({ id: c.id, zh: c.zh || '', pt: c.pt || '', hex: c.hex || '#000000' }));
+  if (!state.colorDict.length) loadColorDict();
+  state.settings = mergeSettings(store.settings);
+  state.products = (store.products || []).map(productFromRow);
+  state.products.forEach((p) => migrateProduct(p));
+  syncColorsFromDict();
+  state.admins = (store.profiles || []).map((p) => ({ id: p.id, u: p.username, role: p.role, created: Date.parse(p.created_at || '') || now() }));
+  const valid = ['new', 'hot'].concat(state.cats.map((c) => c.id));
+  state.homeSel = (state.homeSel || []).filter((v) => valid.indexOf(v) >= 0);
+  state.adminSel = (state.adminSel || []).filter((v) => valid.indexOf(v) >= 0);
+}
+async function cloudBoot() {
+  if (!cloudOn()) return;
+  const profile = await window.XLZCloud.init();
+  state.session = profile ? { u: profile.username, id: profile.id } : null;
+  const store = await window.XLZCloud.load();
+  applyCloudStore(store);
+  if (!profile) state.admins = [];
 }
 
 /* ------------------------------------------------------------------ *
@@ -2359,9 +2415,6 @@ function undoDelete() {
   } else if (s.type === 'category') {
     state.cats.splice(s.index, 0, s.data);
     saveCats();
-  } else if (s.type === 'account') {
-    state.admins.splice(s.index, 0, s.data);
-    saveAdmins();
   } else if (s.type === 'dict') {
     state.colorDict.splice(s.index, 0, s.data);
     saveColorDict();
@@ -2805,7 +2858,7 @@ async function openLogoEditor(file) {
     const closeCrop = (ok) => { closeModal(ok); logoCrop = null; };
     wrap.querySelector('[data-role="close"]').addEventListener('click', () => closeCrop(false));
     wrap.querySelector('[data-role="no"]').addEventListener('click', () => closeCrop(false));
-    wrap.querySelector('#logoCropOk').addEventListener('click', () => {
+    wrap.querySelector('#logoCropOk').addEventListener('click', async () => {
       if (!logoCrop) return;
       const c = logoCrop;
       const s = c.cover * c.zoom;
@@ -2831,7 +2884,15 @@ async function openLogoEditor(file) {
       fctx.clearRect(0, 0, 64, 64);
       fctx.drawImage(big, 0, 0, 64, 64);
       const favSrc = fav.toDataURL('image/png');
-      state.settings.logo = { src, fav: favSrc };
+      let logoSrc = src;
+      let logofav = favSrc;
+      if (cloudAdmin()) {
+        try {
+          logoSrc = await window.XLZCloud.uploadDataUrl(src, 'brand-assets', 'logo');
+          logofav = await window.XLZCloud.uploadDataUrl(favSrc, 'brand-assets', 'favicon');
+        } catch (upErr) { console.warn(upErr); toast(t('eCloud')); }
+      }
+      state.settings.logo = { src: logoSrc, fav: logofav };
       saveSettings();
       closeCrop(true);
       toast(t('sSaved'));
@@ -2852,7 +2913,11 @@ async function addFiles(files) {
     if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) { toast(t('eFileType')); continue; }
     if (file.size > 5 * 1024 * 1024) { toast(t('eFileSize')); continue; }
     try {
-      const data = await compressImage(file);
+      let data = await compressImage(file);
+      if (cloudAdmin()) {
+        try { data = await window.XLZCloud.uploadDataUrl(data, 'product-images', 'products'); }
+        catch (upErr) { console.warn(upErr); toast(t('eCloud')); }
+      }
       F.data.images.push({
         id: uid('img'),
         src: data,
@@ -3003,17 +3068,33 @@ function saveForm() {
 /* ------------------------------------------------------------------ *
  * 19. 账号 / 分类 / 数据
  * ------------------------------------------------------------------ */
-function doLogin() {
+async function doLogin() {
   const u = (($('#lgUser') || {}).value || '').trim();
   const p = ($('#lgPass') || {}).value || '';
-  const acc = state.admins.find((a) => a.u.toLowerCase() === u.toLowerCase());
   const err = document.getElementById('lgErr');
-  if (!acc || acc.h !== hashPwd(acc.u, p)) {
+  const fail = () => {
     if (err) { err.textContent = tt('eLogin'); err.style.display = 'block'; }
     const pass = document.getElementById('lgPass');
     if (pass) pass.value = '';
+  };
+  if (cloudOn()) {
+    try {
+      const profile = await window.XLZCloud.signIn(u, p);
+      const store = await window.XLZCloud.load();
+      applyCloudStore(store);
+      state.session = { u: profile.username, id: profile.id };
+      toast(t('sLogin'));
+      const next = pendingRoute && pendingRoute.indexOf('#/login') !== 0 ? pendingRoute : '#/admin/products';
+      pendingRoute = '';
+      go(next);
+    } catch (e) {
+      console.warn(e);
+      fail();
+    }
     return;
   }
+  const acc = state.admins.find((a) => a.u.toLowerCase() === u.toLowerCase());
+  if (!acc || acc.h !== hashPwd(acc.u, p)) { fail(); return; }
   state.session = { u: acc.u, exp: now() + SESSION_MS };
   writeLS(KEY.session, state.session);
   toast(t('sLogin'));
@@ -3026,6 +3107,27 @@ function logout() {
   try { localStorage.removeItem(KEY.session); } catch (e) { /* ignore */ }
   toast(t('sLogout'));
   go('#/');
+  if (cloudOn()) {
+    window.XLZCloud.signOut().then(() => window.XLZCloud.load()).then((store) => {
+      applyCloudStore(store);
+      state.admins = [];
+      render();
+    }).catch((e) => console.warn(e));
+  }
+}
+const USER_RE = /^[A-Za-z0-9._-]{2,20}$/;
+function accountError(err) {
+  const code = String((err && err.message) || err || '');
+  if (code.indexOf('username_exists') >= 0) return tt('eUserExists');
+  if (code.indexOf('invalid_username') >= 0) return tt('eUserChars');
+  if (code.indexOf('weak_password') >= 0) return tt('ePwdShort');
+  if (code.indexOf('wrong_password') >= 0) return tt('ePwdWrong');
+  if (code.indexOf('cannot_delete_self') >= 0) return tt('eSelf');
+  if (code.indexOf('last_admin') >= 0) return tt('eLastAcc');
+  return tt('eCloud');
+}
+function mapProfiles(rows) {
+  return (rows || []).map((p) => ({ id: p.id, u: p.username, role: p.role, created: Date.parse(p.created_at || '') || now() }));
 }
 function openAddAccount() {
   const wrap = openModal(
@@ -3041,21 +3143,30 @@ function openAddAccount() {
     + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-role="no">' + t('cancel') + '</button>'
     + '<button type="button" class="btn btn-primary" id="auSave">' + t('save') + '</button></div>'
   );
-  const save = () => {
+  const save = async () => {
     const u = ($('#auUser', wrap).value || '').trim();
     const p = $('#auPass', wrap).value || '';
     const p2 = $('#auPass2', wrap).value || '';
     const err = $('#auErr', wrap);
+    const btn = $('#auSave', wrap);
     const fail = (key) => { if (err) { err.textContent = tt(key); err.style.display = 'block'; } };
-    if (u.length < 2) return fail('eUserShort');
+    if (!USER_RE.test(u)) return fail('eUserChars');
     if (state.admins.some((a) => a.u.toLowerCase() === u.toLowerCase())) return fail('eUserExists');
-    if (p.length < 4) return fail('ePwdShort');
+    if (p.length < 6) return fail('ePwdShort');
     if (p !== p2) return fail('ePwdMatch');
-    state.admins.push({ u, h: hashPwd(u, p), created: now() });
-    if (!saveAdmins()) { state.admins.pop(); return; }
-    closeModal(true);
-    toast(t('sAccount'));
-    render();
+    if (btn) btn.disabled = true;
+    try {
+      const rows = await window.XLZCloud.createAdmin(u, p);
+      state.admins = mapProfiles(rows);
+      closeModal(true);
+      toast(t('sAccount'));
+      render();
+    } catch (e) {
+      console.warn(e);
+      fail('eCloud');
+      if (err) { err.textContent = accountError(e); err.style.display = 'block'; }
+      if (btn) btn.disabled = false;
+    }
   };
   $('#auSave', wrap).addEventListener('click', save);
   ['auPass', 'auPass2', 'auUser'].forEach((id) => {
@@ -3079,26 +3190,28 @@ function openRenameAccount(username) {
     + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-role="no">' + t('cancel') + '</button>'
     + '<button type="button" class="btn btn-primary" id="ruSave">' + t('save') + '</button></div>'
   );
-  const save = () => {
+  const save = async () => {
     const nu = formVal('ruUser');
     const pwd = ($('#ruPass') || {}).value || '';
     const err = document.getElementById('ruErr');
+    const btn = document.getElementById('ruSave');
     const fail = (key) => { if (err) { err.textContent = tt(key); err.style.display = 'block'; } };
-    if (nu.length < 2 || nu.length > 20) return fail('eUserLen');
-    if (state.admins.some((a) => a !== acc && a.u.toLowerCase() === nu.toLowerCase())) return fail('eUserDup');
-    if (acc.h !== hashPwd(acc.u, pwd)) return fail('ePwdWrong');
-    const oldU = acc.u;
-    const oldH = acc.h;
-    acc.u = nu;
-    acc.h = hashPwd(nu, pwd);
-    if (!saveAdmins()) { acc.u = oldU; acc.h = oldH; return; }
-    if (state.session && state.session.u === oldU) {
-      state.session.u = nu;
-      writeLS(KEY.session, state.session);
+    if (!USER_RE.test(nu)) return fail('eUserChars');
+    if (state.admins.some((a) => a.id !== acc.id && a.u.toLowerCase() === nu.toLowerCase())) return fail('eUserDup');
+    if (!pwd) return fail('ePwdWrong');
+    if (btn) btn.disabled = true;
+    try {
+      const rows = await window.XLZCloud.renameAdmin(acc.id, nu, pwd);
+      state.admins = mapProfiles(rows);
+      if (state.session && state.session.id === acc.id) state.session.u = nu;
+      closeModal(true);
+      toast(t('sUserRenamed'));
+      render();
+    } catch (e) {
+      console.warn(e);
+      if (btn) btn.disabled = false;
+      if (err) { err.textContent = accountError(e); err.style.display = 'block'; }
     }
-    closeModal(true);
-    toast(t('sUserRenamed'));
-    render();
   };
   document.getElementById('ruSave').addEventListener('click', save);
   ['ruUser', 'ruPass'].forEach((fid) => {
@@ -3128,19 +3241,27 @@ function openChangePwd(username) {
     + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-role="no">' + t('cancel') + '</button>'
     + '<button type="button" class="btn btn-primary" id="cpSave">' + t('save') + '</button></div>'
   );
-  const save = () => {
+  const save = async () => {
     const cur = isSelf ? ($('#cpCur', wrap).value || '') : '';
     const p = $('#cpNew', wrap).value || '';
     const p2 = $('#cpNew2', wrap).value || '';
     const err = $('#cpErr', wrap);
+    const btn = $('#cpSave', wrap);
     const fail = (key) => { if (err) { err.textContent = tt(key); err.style.display = 'block'; } };
-    if (isSelf && acc.h !== hashPwd(acc.u, cur)) return fail('ePwdWrong');
-    if (p.length < 4) return fail('ePwdShort');
+    if (p.length < 6) return fail('ePwdShort');
     if (p !== p2) return fail('ePwdMatch');
-    acc.h = hashPwd(acc.u, p);
-    if (!saveAdmins()) return;
-    closeModal(true);
-    toast(t('sPwd'));
+    if (btn) btn.disabled = true;
+    try {
+      if (isSelf) await window.XLZCloud.changeOwnPassword(cur, p);
+      else await window.XLZCloud.setPassword(acc.id, p);
+      closeModal(true);
+      toast(t('sPwd'));
+    } catch (e) {
+      console.warn(e);
+      if (btn) btn.disabled = false;
+      const msg = accountError(e);
+      if (err) { err.textContent = msg; err.style.display = 'block'; }
+    }
   };
   $('#cpSave', wrap).addEventListener('click', save);
   ['cpCur', 'cpNew', 'cpNew2'].forEach((id) => {
@@ -3153,19 +3274,23 @@ function openChangePwd(username) {
 async function deleteAccount(username) {
   if (state.admins.length <= 1) { toast(t('eLastAcc')); return; }
   if (state.session && state.session.u === username) { toast(t('eSelf')); return; }
-  const index = state.admins.findIndex((a) => a.u === username);
-  if (index < 0) return;
+  const acc = state.admins.find((a) => a.u === username);
+  if (!acc) return;
   const ok = await confirmDialog({
     title: t('delAccountTitle'),
     html: '<b>' + esc(username) + '</b><br><br>' + t('delAccountText'),
     okText: t('confirmDel')
   });
   if (!ok) return;
-  const data = state.admins[index];
-  state.admins.splice(index, 1);
-  if (!saveAdmins()) { state.admins.splice(index, 0, data); return; }
-  render();
-  showUndo('account', data, index);
+  try {
+    const rows = await window.XLZCloud.deleteAdmin(acc.id);
+    state.admins = mapProfiles(rows);
+    render();
+    toast(t('sAccountDel'));
+  } catch (e) {
+    console.warn(e);
+    toast(accountError(e));
+  }
 }
 async function deleteProduct(id) {
   const p = state.products.find((x) => x.id === id);
@@ -3275,9 +3400,14 @@ async function uploadQr(net, file) {
   try {
     captureSocialInputs();
     const data = await compressImage(file);
+    let qr = data;
+    if (cloudAdmin()) {
+      try { qr = await window.XLZCloud.uploadDataUrl(data, 'brand-assets', 'qr'); }
+      catch (upErr) { console.warn(upErr); toast(t('eCloud')); }
+    }
     state.settings.social = state.settings.social || normalizeSocial(null);
     state.settings.social[net] = state.settings.social[net] || { url: '', qr: '' };
-    state.settings.social[net].qr = data;
+    state.settings.social[net].qr = qr;
     saveSettings();
     toast(t('sSaved'));
     render();
@@ -3431,7 +3561,7 @@ async function deleteDictColor(id, anchor) {
 function exportData() {
   const data = {
     app: 'xlz-showcase', version: 4, at: new Date().toISOString(),
-    products: state.products, admins: state.admins, cats: state.cats,
+    products: state.products, cats: state.cats,
     settings: state.settings, colorDict: state.colorDict
   };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
@@ -3452,21 +3582,19 @@ async function importData(file) {
     const ok = await confirmDialog({ title: t('importJson'), html: t('importWarn'), okText: t('confirm'), danger: false });
     if (!ok) return;
     state.products = data.products;
-    if (Array.isArray(data.admins) && data.admins.length) state.admins = data.admins;
     if (Array.isArray(data.cats) && data.cats.length) state.cats = data.cats;
     if (Array.isArray(data.colorDict) && data.colorDict.length) state.colorDict = data.colorDict;
     state.settings = mergeSettings(data.settings);
     state.products.forEach((p) => migrateProduct(p));
     syncColorsFromDict();
     writeLS(KEY.products, state.products);
-    writeLS(KEY.admins, state.admins);
     writeLS(KEY.cats, state.cats);
     writeLS(KEY.settings, state.settings);
     writeLS(KEY.colorDict, state.colorDict);
-    if (state.session && !state.admins.some((a) => a.u === state.session.u)) {
-      state.session = null;
-      localStorage.removeItem(KEY.session);
-    }
+    saveCats();
+    saveColorDict();
+    saveSettings();
+    saveProducts();
     toast(t('sImported'));
     render();
   } catch (e) { toast(t('eImport')); }
@@ -3851,6 +3979,12 @@ function onKey(e) {
  * 21. 启动
  * ------------------------------------------------------------------ */
 loadAll();
+if (cloudOn()) {
+  window.XLZCloud.onError = (msg) => {
+    console.error('[cloud]', msg);
+    if (cloudAdmin()) toast(t('eCloud'));
+  };
+}
 window.addEventListener('hashchange', render);
 document.addEventListener('click', onClick);
 document.addEventListener('input', onInput);
@@ -3890,6 +4024,18 @@ document.addEventListener('error', (e) => {
     el.src = FALLBACK_ART;
   }
 }, true);
-render();
+(async function boot() {
+  const app = document.getElementById('app');
+  if (app) app.innerHTML = '<div style="padding:48px 20px;text-align:center;color:#5a6b60;font-weight:700">载入中… / Carregando…</div>';
+  if (cloudOn()) {
+    try {
+      await cloudBoot();
+    } catch (e) {
+      console.warn('[cloud]', e);
+      state.session = null;
+    }
+  }
+  render();
+})();
 
 })();

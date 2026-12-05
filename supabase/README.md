@@ -2,7 +2,10 @@
 
 ## 1. 建表
 
-Supabase Dashboard → SQL Editor，整段执行 `migrations/001_init.sql`。
+Supabase Dashboard → SQL Editor，依次执行：
+
+1. `migrations/001_init.sql`
+2. `migrations/002_service_role_grants.sql`（Edge Function 维护账号所需）
 
 ## 2. 第一个管理员
 

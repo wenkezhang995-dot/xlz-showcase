@@ -186,6 +186,7 @@ grant usage on schema public to anon, authenticated;
 grant select on public.categories, public.color_dict, public.products, public.settings to anon, authenticated;
 grant insert, update, delete on public.categories, public.color_dict, public.products, public.settings to authenticated;
 grant select on public.profiles to authenticated;
+grant select, insert, update, delete on public.profiles, public.categories, public.color_dict, public.products, public.settings to service_role;
 grant execute on function public.is_admin() to anon, authenticated;
 
 -- ---------- 基础数据 ----------

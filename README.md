@@ -3,7 +3,7 @@
 线上：<https://xlz-showcase.wenkezhang995.workers.dev/>  
 仓库：<https://github.com/wenkezhang995-dot/xlz-showcase>
 
-移动端优先的服装档口展示页，中 / 葡 / 混排三态，巴西国旗配色。数据保存在浏览器 `localStorage`。
+移动端优先的服装档口展示页，中 / 葡 / 混排三态，巴西国旗配色。数据保存于 Supabase，图片存 Storage。
 
 ![首页](preview/home.png)
 
@@ -28,8 +28,15 @@ git commit -m "更新：说明"
 git push
 ```
 
+## 后端
+
+- Supabase：`products / categories / color_dict / settings / profiles`。
+- Auth：后台用户名登录，内部映射为 `username@xlz.local`；公开注册关闭。
+- Storage：`product-images`、`brand-assets` 公共读，管理员写。
+- 管理员账号由 `admin-users` Edge Function 新增、改名、改密、删除。
+
 ## 说明
 
 - 管理员初始账号见交付说明，未在页面与仓库公开。
-- 商品、Logo、社交配置均存本机浏览器，不跨设备同步；可用「店铺 → 数据备份」迁移。
-- 无服务端，当前为展示 / 演示用途。
+- 商品、设置与账号跨设备同步；「店铺 → 数据备份」仍可导出 JSON。
+- 账号删除为 Auth 真实删除，不保留 3 秒撤销；产品、品类、颜色删除仍可撤销。
