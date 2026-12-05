@@ -20,8 +20,14 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
   const url = Deno.env.get('SUPABASE_URL')!;
-  const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
-  const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const parseKeys = (raw: string | null) => {
+    try { return raw ? JSON.parse(raw) : {}; } catch (_) { return {}; }
+  };
+  const publishable = parseKeys(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS'));
+  const secret = parseKeys(Deno.env.get('SUPABASE_SECRET_KEYS'));
+  const anon = Deno.env.get('SUPABASE_ANON_KEY') || publishable.default || '';
+  const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || secret.default || '';
+  if (!url || !anon || !service) return json({ error: 'server_config' }, 500);
   const authHeader = req.headers.get('Authorization') ?? '';
 
   const userClient = createClient(url, anon, {
@@ -34,8 +40,8 @@ Deno.serve(async (req) => {
   const admin = createClient(url, service, {
     auth: { persistSession: false, autoRefreshToken: false }
   });
-  const { data: me } = await admin.from('profiles').select('id, role').eq('id', authData.user.id).maybeSingle();
-  if (!me || me.role !== 'admin') return json({ error: 'forbidden' }, 403);
+  const { data: me, error: meError } = await userClient.from('profiles').select('id, role').eq('id', authData.user.id).maybeSingle();
+  if (meError || !me || me.role !== 'admin') return json({ error: 'forbidden' }, 403);
 
   let body: Record<string, unknown>;
   try {
@@ -108,6 +114,15 @@ Deno.serve(async (req) => {
         return json({ error: 'rename_failed', message: profileError.message }, 400);
       }
       return json({ ok: true, userId, username: newUsername });
+    }
+
+    if (action === 'password') {
+      if (!userId) return json({ error: 'missing_user' }, 400);
+      const next = String(body.newPassword || '');
+      if (next.length < 6) return json({ error: 'weak_password' }, 400);
+      const { error } = await admin.auth.admin.updateUserById(userId, { password: next });
+      if (error) return json({ error: 'password_failed', message: error.message }, 400);
+      return json({ ok: true });
     }
 
     return json({ error: 'unknown_action' }, 400);
