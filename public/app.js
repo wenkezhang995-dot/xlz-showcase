@@ -223,6 +223,7 @@ const I18N = {
   viewStockout: ['缺货', 'Esgotados'],
   stockoutProducts: ['缺货商品', 'Produtos com falta'],
   manageCats: ['管理品类', 'Gerenciar categorias'],
+  manageCatsShort: ['管理品类', 'Gerenciar'],
   categoryManager: ['品类管理', 'Categorias'],
   eCatDup: ['该品类已存在', 'Categoria já existe'],
   eCatPt: ['请填写葡文品类名', 'Informe a categoria em português'],
@@ -283,7 +284,7 @@ const I18N = {
   fNamePt: ['品名（葡文）', 'Nome (português)'],
   fModel: ['产品型号', 'Modelo'],
   fPrice: ['售价（R$）', 'Preço (R$)'],
-  photoHint: ['1–10 张，可设封面', '1 a 10 fotos · defina a capa'],
+  photoHint: ['1–10 张，可设封面；点击图片可设置颜色、特殊标签与封面', '1 a 10 fotos · defina a capa; toque na foto para cor, tags e capa'],
   addPhoto: ['添加图片', 'Adicionar foto'],
   coverLabel: ['封面', 'Capa'],
   fColors: ['颜色标签', 'Cores'],
@@ -1449,7 +1450,6 @@ function renderDetail(id) {
     + wholesaleHTML(p)
     + '</div>'
     + '<div class="d-card"><div class="block-head"><h3>' + t('fTags') + '</h3></div>'
-    + '<p class="hint block-hint">' + t('stockHint') + '</p>'
     + '<div id="stockArea">' + stockAreaHTML(p) + '</div></div>'
     + '<section class="contact" id="contactSection"><div class="contact-head"><h3>' + t('contact') + '</h3></div>'
     + '<a class="contact-row" href="tel:' + esc(tel) + '"><span class="fi">' + ic('phone', 18) + '</span>'
@@ -1577,12 +1577,12 @@ function adminProductsHTML() {
   const hasFilters = (state.adminSel || []).length > 0;
   const list = view === 'stockout' ? filtered.filter((p) => stockoutRecordsFor(p).length) : filtered;
   const totalOos = list.reduce((n, p) => n + stockoutRecordsFor(p).length, 0);
-  const head = '<div class="admin-head"><div><h2>' + (view === 'stockout' ? t('stockoutProducts') : t('allProducts')) + '</h2>'
+  const head = '<div class="admin-head' + (view === 'library' ? ' admin-products-head' : '') + '"><div><h2>' + (view === 'stockout' ? t('stockoutProducts') : t('allProducts')) + '</h2>'
     + '<p>' + list.length + ' ' + tc('pieces')
     + (view === 'stockout' ? ' · ' + totalOos + ' ' + tc('records') : '') + '</p></div>'
     + (view === 'library'
       ? '<div class="admin-head-actions"><a class="btn btn-primary btn-sm" href="#/new">' + ic('plus', 16) + tc('addProduct') + '</a>'
-        + '<button type="button" class="btn btn-ghost btn-sm" data-act="managecats">' + ic('grid', 16) + tc('manageCats') + '</button></div>'
+        + '<button type="button" class="btn btn-ghost btn-sm" data-act="managecats">' + ic('grid', 16) + tc('manageCatsShort') + '</button></div>'
       : '')
     + '</div>';
   if (!list.length) {
@@ -1821,7 +1821,6 @@ function settingsHTML() {
     + '<section class="sect"><div class="sect-head"><h3>' + t('dataTitle') + '</h3></div>'
     + '<div class="row-btns"><button type="button" class="btn btn-ghost" data-act="export">' + ic('download', 16) + t('exportJson') + '</button>'
     + '<button type="button" class="btn btn-ghost" data-act="import">' + ic('upload', 16) + t('importJson') + '</button></div>'
-    + '<p class="note">' + t('dataNote') + '</p>'
     + '<input type="file" id="importFile" accept="application/json,.json" hidden></section>';
 }
 let adminDrawerEl = null;
@@ -1963,7 +1962,6 @@ function colorsEditorHTML() {
     + (c.pt ? '<span class="cc-pt">' + esc(c.pt) + '</span>' : '')
     + '<button type="button" class="ce-rm" data-act="rmcolor" data-i="' + i + '" aria-label="' + esc(tt('delete')) + '">' + ic('x', 12) + '</button></span>').join('');
   return (F.data.colors.length ? '<div class="color-chips">' + chips + '</div>' : '<p class="hint keep-hint">' + t('noColors') + '</p>')
-    + '<p class="hint color-dict-hint">' + t('colorDictManageHint') + '</p>'
     + '<div class="color-add"><button type="button" class="btn btn-green btn-sm" data-act="pickcolor">'
     + ic('plus', 16) + t('chooseColor') + '</button></div>';
 }
@@ -2108,11 +2106,10 @@ function renderForm(editId) {
     + '<p class="ferr"></p></div>'
     + '</section>'
     + '<section class="sect"><div class="sect-head"><span class="num">2</span><h3>' + t('fImages') + '</h3><span class="hint">' + t('photoHint') + '</span></div>'
-    + '<p class="hint" style="margin:-4px 0 10px">' + t('imageHint') + '</p>'
     + '<div class="img-grid" id="imgGrid">' + imagesHTML() + '</div>'
     + '<input type="file" id="fImages" accept="image/jpeg,image/png,image/webp" multiple hidden>'
     + '<p class="ferr" id="imgErr"></p></section>'
-    + '<section class="sect"><div class="sect-head"><span class="num">3</span><h3>' + t('fTags') + '</h3></div>'
+    + '<section class="sect"><div class="sect-head"><span class="num">3</span><h3>' + t('fTags') + '</h3><span class="hint">' + t('colorDictManageHint') + '</span></div>'
     + '<div class="field"><label class="label">' + t('fColors') + '<span class="req">*</span></label>'
     + '<div id="colorList">' + colorsEditorHTML() + '</div>'
     + '<p class="ferr" id="colorErr"></p></div>'
@@ -2120,15 +2117,14 @@ function renderForm(editId) {
     + '<div class="size-pick" id="sizePick">' + sizePickHTML() + '</div>'
     + '<p class="ferr" id="sizeErr"></p></div>'
     + '<div class="field"><label class="label">' + t('fStock') + '</label>'
-    + '<p class="hint" style="margin-bottom:8px">' + t('fStockHint') + '</p>'
     + '<div id="matrix">' + matrixHTML() + '</div></div>'
     + '</section>'
     + '<section class="sect"><div class="sect-head"><span class="num">4</span><h3>' + t('fStatus') + '</h3></div>'
-    + '<div class="switch-row"><div><b>' + t('onShelfLabel') + '</b><small>' + t('onShelfHint') + '</small></div>'
+    + '<div class="switch-row"><div><b>' + t('onShelfLabel') + '</b></div>'
     + '<button type="button" class="switch' + (d.onShelf ? ' on' : '') + '" data-act="flag" data-field="onShelf" aria-pressed="' + d.onShelf + '" aria-label="' + esc(tt('onShelfLabel')) + '"></button></div>'
-    + '<div class="switch-row"><div><b>' + t('newMark') + '</b><small>' + t('newHint') + '</small></div>'
+    + '<div class="switch-row"><div><b>' + t('newMark') + '</b></div>'
     + '<button type="button" class="switch' + (d.isNew ? ' on' : '') + '" data-act="flag" data-field="isNew" aria-pressed="' + d.isNew + '" aria-label="' + esc(tt('newMark')) + '"></button></div>'
-    + '<div class="switch-row"><div><b>' + t('starMark') + '</b><small>' + t('starHint') + '</small></div>'
+    + '<div class="switch-row"><div><b>' + t('starMark') + '</b></div>'
     + '<button type="button" class="switch' + (d.starred ? ' on' : '') + '" data-act="flag" data-field="starred" aria-pressed="' + d.starred + '" aria-label="' + esc(tt('starMark')) + '"></button></div>'
     + '</section></main>'
     + '<div class="formbar"><button type="button" class="btn btn-ghost" data-act="cancel">' + t('cancel') + '</button>'
@@ -3075,11 +3071,10 @@ function openRenameAccount(username) {
   const wrap = openModal(
     '<div class="modal-head"><h3>' + t('renameAccount') + '</h3>'
     + '<button type="button" class="modal-x" data-role="close" aria-label="close">' + ic('x', 16) + '</button></div>'
-    + '<div class="field"><label class="label" for="ruUser">' + t('newUsername') + '</label>'
+    + '<div class="field"><label class="label" for="ruUser">' + t('newUsername') + '<span class="hint">' + t('currentPwdHint') + '</span></label>'
     + '<input class="input" id="ruUser" maxlength="20" value="' + esc(acc.u) + '" autocomplete="off" autocapitalize="none" spellcheck="false"></div>'
     + '<div class="field"><label class="label" for="ruPass">' + t('password') + '</label>'
     + '<input class="input" id="ruPass" type="password" autocomplete="current-password">'
-    + '<p class="hint" style="margin:6px 0 0">' + t('currentPwdHint') + '</p>'
     + '<p class="ferr" id="ruErr"></p></div>'
     + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-role="no">' + t('cancel') + '</button>'
     + '<button type="button" class="btn btn-primary" id="ruSave">' + t('save') + '</button></div>'
