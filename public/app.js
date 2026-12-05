@@ -148,7 +148,7 @@ const state = {
   adminSel: [],
   lastAdminTab: 'products',
   drawerOpen: false,
-  openDrawerAfterHome: false
+  formSource: null
 };
 let F = null;            // 当前表单状态
 let detailColor = 0;     // 详情页当前颜色
@@ -202,7 +202,7 @@ const I18N = {
   inStock: ['有货', 'Disponível'],
   oos: ['无货', 'Esgotado'],
   soldOut: ['该颜色暂时售罄', 'Cor esgotada'],
-  contact: ['到店看货', 'Visite a loja'],
+  contact: ['联系我们', 'Fale conosco'],
   phone: ['电话', 'Telefone'],
   address: ['地址', 'Endereço'],
   callNow: ['一键拨号', 'Ligar agora'],
@@ -838,6 +838,7 @@ const ICONS = {
   alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
   arrowRight: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.2-1.5 2.3"/><path d="M12 17h.01"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
   whatsapp: '<path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.3A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8.6 8.4c.2 2.6 2.4 4.8 5 5l1-1c.3-.3.8-.3 1.2-.2l1.4.4c.4.1.7.5.6.9-.2 1.2-1.2 2-2.4 2-3.8 0-6.9-3.1-6.9-6.9 0-1.2.8-2.2 2-2.4.4-.1.8.2.9.6l.5 1.4c.1.4 0 .9-.3 1.2l-1 .9Z"/>',
   instagram: '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".9" fill="currentColor" stroke="none"/>',
@@ -1156,9 +1157,7 @@ function footerHTML() {
     + '</div>'
     + socialFooterHTML()
     + '<div class="foot-bottom"><span>' + t('footNote') + '</span>'
-    + (state.session
-      ? '<button type="button" class="foot-link" data-act="logout">' + t('logout') + '</button>'
-      : '<a class="foot-link" href="#/login">' + t('adminLogin') + '</a>')
+    + (state.session ? '' : '<a class="foot-link" href="#/login">' + t('adminLogin') + '</a>')
     + '</div></div></footer>';
 }
 
@@ -1222,7 +1221,7 @@ function cardHTML(p, isAdmin) {
     + (p.isNew ? '<span class="badge badge-new">' + t('badgeNew') + '</span>' : '')
     + (p.starred ? '<span class="badge badge-star" title="' + esc(tt('starBadge')) + '">' + ic('star', 12, { fill: true, sw: 0 }) + '</span>' : '')
     + (p.onShelf ? '' : '<span class="badge badge-off">' + t('badgeOff') + '</span>')
-    + (isAdmin ? '<button type="button" class="card-edit" data-act="edit" data-id="' + esc(p.id) + '" aria-label="' + esc(tt('edit')) + '">' + ic('edit', 14) + '</button>' : '')
+    + (isAdmin ? '<button type="button" class="card-edit" data-act="edit" data-id="' + esc(p.id) + '" data-from="home" aria-label="' + esc(tt('edit')) + '">' + ic('edit', 14) + '</button>' : '')
     + '</div>'
     + '<div class="card-body"><div class="card-name">' + nm(p.name) + '</div>'
     + '<div class="card-model">№ ' + esc(p.model) + '</div></div></article>';
@@ -1397,9 +1396,7 @@ function stockAreaHTML(p) {
   }).join('');
   return '<div class="colors">' + colorsHTML + '</div>'
     + '<div class="sizes">' + sizesHTML + '</div>'
-    + '<div class="legend"><span><i class="lg-dot ok"></i>' + t('inStock') + '</span>'
-    + '<span><i class="lg-dot no"></i>' + t('oos') + '</span>'
-    + (anyStock ? '' : '<span class="lg-alert">' + t('soldOut') + '</span>') + '</div>';
+    + (anyStock ? '' : '<div class="legend"><span class="lg-alert">' + t('soldOut') + '</span></div>');
 }
 function galleryHTML(p) {
   let imgs = galleryItems(p);
@@ -1460,9 +1457,10 @@ function renderDetail(id) {
     + '<a class="contact-row" href="' + esc(map) + '" target="_blank" rel="noopener"><span class="fi">' + ic('pin', 18) + '</span>'
     + '<span><small>' + t('address') + '</small><b>' + nm(s.address) + '</b></span></a>'
     + '<a class="btn btn-primary btn-block" href="tel:' + esc(tel) + '">' + ic('phone', 18) + t('callNow') + '</a>'
+    + socialFooterHTML()
     + '</section>'
     + (state.session
-      ? '<div class="d-admin"><a class="btn btn-green" href="#/edit/' + esc(p.id) + '">' + ic('edit', 18) + t('edit') + '</a>'
+      ? '<div class="d-admin"><button type="button" class="btn btn-green" data-act="edit" data-id="' + esc(p.id) + '" data-from="detail">' + ic('edit', 18) + t('edit') + '</button>'
         + '<button type="button" class="btn btn-danger" data-act="del" data-id="' + esc(p.id) + '">' + ic('trash', 18) + t('delete') + '</button></div>'
       : '')
     + '<p class="d-note">XLZ · ATACADO · SÃO PAULO</p>'
@@ -1535,7 +1533,7 @@ function adminViewSwitchHTML() {
 }
 function swipeActionsHTML(p) {
   return '<div class="swipe-actions">'
-    + '<a class="swipe-btn" href="#/edit/' + esc(p.id) + '" aria-label="' + esc(tt('edit')) + '">' + ic('edit', 15) + '<span>' + tc('edit') + '</span></a>'
+    + '<button type="button" class="swipe-btn" data-act="edit" data-id="' + esc(p.id) + '" data-from="admin" aria-label="' + esc(tt('edit')) + '">' + ic('edit', 15) + '<span>' + tc('edit') + '</span></button>'
     + '<button type="button" class="swipe-btn danger" data-act="del" data-id="' + esc(p.id) + '" aria-label="' + esc(tt('delete')) + '">' + ic('trash', 15) + '<span>' + tc('delete') + '</span></button>'
     + '</div>';
 }
@@ -1838,10 +1836,9 @@ function adminDrawerHTML() {
     + '<div class="drawer-head"><div class="drawer-title"><span class="drawer-ico">' + ic('lock', 18) + '</span>'
     + '<div><b>' + t('adminTitle') + '</b><small>' + esc(state.session ? state.session.u : '') + '</small></div></div>'
     + '<button type="button" class="drawer-close" data-act="drawer-close" aria-label="close">' + ic('x', 16) + '</button></div>'
-    + '<nav class="drawer-nav">' + items.map((x) =>
+    + '<div class="drawer-nav">' + items.map((x) =>
       '<button type="button" class="drawer-tab' + (state.lastAdminTab === x.id ? ' on' : '') + '" data-act="drawer-tab" data-tab="' + x.id + '">'
       + ic(x.icon, 18) + '<span>' + x.label + '</span>' + ic('arrowRight', 16) + '</button>').join('') + '</nav>'
-    + '<div class="drawer-foot"><button type="button" class="btn btn-ghost" data-act="logout">' + ic('logout', 16) + t('logout') + '</button></div>'
     + '</aside>';
 }
 function openAdminDrawer() {
@@ -1877,12 +1874,12 @@ function renderAdmin(tab) {
     : key === 'settings' ? settingsHTML()
       : key === 'beautify' ? beautifyHTML()
         : adminProductsHTML();
-  return topbar({ back: '#/', backAct: 'adminback', title: t('adminTitle'), hideAccount: true })
+  return topbar({ back: '#/', title: t('adminTitle'), hideAccount: true })
     + '<main class="wrap admin">'
     + '<div class="tabs">' + tabs.map((k) =>
       '<a class="tab' + (k === key ? ' on' : '') + '" href="#/admin/' + k + '">' + tabName(k) + '</a>').join('') + '</div>'
     + body
-    + '<div class="admin-foot"><button type="button" class="btn btn-ghost" data-act="logout">' + ic('logout', 16) + t('logout') + '</button></div>'
+    + (key === 'accounts' ? '<div class="admin-foot"><button type="button" class="btn btn-ghost" data-act="logout">' + ic('logout', 16) + t('logout') + '</button></div>' : '')
     + '</main>';
 }
 
@@ -1965,7 +1962,7 @@ function colorsEditorHTML() {
     + '<span class="cc-name">' + esc(c.zh) + '</span>'
     + (c.pt ? '<span class="cc-pt">' + esc(c.pt) + '</span>' : '')
     + '<button type="button" class="ce-rm" data-act="rmcolor" data-i="' + i + '" aria-label="' + esc(tt('delete')) + '">' + ic('x', 12) + '</button></span>').join('');
-  return (F.data.colors.length ? '<div class="color-chips">' + chips + '</div>' : '<p class="hint">' + t('noColors') + '</p>')
+  return (F.data.colors.length ? '<div class="color-chips">' + chips + '</div>' : '<p class="hint keep-hint">' + t('noColors') + '</p>')
     + '<p class="hint color-dict-hint">' + t('colorDictManageHint') + '</p>'
     + '<div class="color-add"><button type="button" class="btn btn-green btn-sm" data-act="pickcolor">'
     + ic('plus', 16) + t('chooseColor') + '</button></div>';
@@ -1987,7 +1984,7 @@ function imageEditorHTML(i) {
     return '<span class="tag-chip on custom">' + tagHTML(t)
       + '<button type="button" class="tag-x" data-act="rmtag" data-ti="' + ti + '" aria-label="' + esc(tt('delete')) + '">' + ic('x', 10) + '</button></span>';
   }).join('');
-  return '<p class="hint" style="margin:0 0 10px">' + (i + 1) + ' / ' + F.data.images.length + '</p>'
+  return '<p class="hint keep-hint" style="margin:0 0 10px">' + (i + 1) + ' / ' + F.data.images.length + '</p>'
     + '<div class="img-editor-preview"><img src="' + imgSrc(img) + '" alt=""></div>'
     + '<div class="field"><label class="label">' + t('imageColor') + '</label><div class="img-color-list">' + colorBtns + '</div></div>'
     + '<div class="field"><label class="label">' + t('specialTags') + '</label>'
@@ -2016,6 +2013,7 @@ function refreshImageEditor() {
   const box = document.getElementById('imgEditor');
   if (!box) return;
   box.innerHTML = imageEditorHTML(imgEditorIndex);
+  enhanceHints(box);
   renderImages();
 }
 function setTagError(key, extra) {
@@ -2066,8 +2064,7 @@ function matrixHTML() {
         return '<td><button type="button" class="mcell' + (ok ? '' : ' no') + '" data-act="cell" data-ci="' + ci + '" data-sz="' + s
           + '" aria-pressed="' + ok + '" aria-label="' + esc(c.zh + ' ' + s) + '">' + (ok ? '✓' : '—') + '</button></td>';
       }).join('') + '</tr>').join('')
-    + '</tbody></table></div>'
-    + '<p class="mx-legend"><span><i class="lg-dot ok"></i>' + t('inStock') + '</span><span><i class="lg-dot no"></i>' + t('oos') + '</span></p>';
+    + '</tbody></table></div>';
 }
 function renderForm(editId) {
   const editing = editId ? state.products.find((p) => p.id === editId) : null;
@@ -2176,12 +2173,14 @@ function openModal(html) {
   document.body.appendChild(wrap);
   document.body.classList.add('locked');
   modalEl = wrap;
+  enhanceHints(wrap);
   wrap.addEventListener('click', (e) => { if (e.target === wrap) closeModal(false); });
   const focusTarget = wrap.querySelector('input:not([type=hidden]), select, textarea');
   if (focusTarget) setTimeout(() => focusTarget.focus({ preventScroll: true }), 90);
   return wrap;
 }
 function closeModal(result) {
+  closeHintTip();
   if (!modalEl) return;
   modalEl.remove();
   modalEl = null;
@@ -2260,6 +2259,77 @@ function showPopconfirm(anchor, text) {
     el.querySelector('.pc-yes').addEventListener('click', () => closePopconfirm(true));
     popOutside = (e) => { if (!el.contains(e.target)) closePopconfirm(false); };
     setTimeout(() => { if (popconfirmEl === el) document.addEventListener('click', popOutside, true); }, 0);
+  });
+}
+let tipEl = null;
+let tipTimer = 0;
+let tipAnchor = null;
+let tipOutside = null;
+let tipScroll = null;
+function closeHintTip() {
+  clearTimeout(tipTimer);
+  if (tipOutside) document.removeEventListener('click', tipOutside, true);
+  if (tipScroll) window.removeEventListener('scroll', tipScroll);
+  tipOutside = null;
+  tipScroll = null;
+  tipAnchor = null;
+  if (tipEl && tipEl.parentNode) tipEl.parentNode.removeChild(tipEl);
+  tipEl = null;
+}
+function showHintTip(anchor, text) {
+  if (!anchor) return;
+  if (tipAnchor === anchor) { closeHintTip(); return; }
+  closeHintTip();
+  const el = document.createElement('div');
+  el.className = 'tip-bubble';
+  el.textContent = text;
+  document.body.appendChild(el);
+  const r = anchor.getBoundingClientRect();
+  const w = el.offsetWidth;
+  const h = el.offsetHeight;
+  let left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+  let top = r.top - h - 8;
+  if (top < 8) top = r.bottom + 8;
+  el.style.left = left + 'px';
+  el.style.top = top + 'px';
+  tipEl = el;
+  tipAnchor = anchor;
+  tipTimer = setTimeout(closeHintTip, 3000);
+  tipOutside = (e) => {
+    if (e.target.closest && e.target.closest('.hint-q')) return;
+    if (!el.contains(e.target)) closeHintTip();
+  };
+  setTimeout(() => { if (tipEl === el) document.addEventListener('click', tipOutside, true); }, 0);
+  tipScroll = () => closeHintTip();
+  window.addEventListener('scroll', tipScroll, { passive: true, once: true });
+}
+function hintText(el) {
+  const tws = el.querySelectorAll('.tw');
+  if (tws.length) {
+    return Array.from(tws).map((w) => {
+      const z = w.querySelector('.tz');
+      const p = w.querySelector('.tp');
+      return [z ? z.textContent.trim() : '', p ? p.textContent.trim() : ''].filter(Boolean).join(' / ');
+    }).join(' ');
+  }
+  return String(el.textContent || '');
+}
+function enhanceHints(root) {
+  if (!root) return;
+  root.querySelectorAll('.hint:not(.keep-hint):not(.color-empty), .note, .switch-row small').forEach((el) => {
+    if (!el.parentNode) return;
+    const text = hintText(el).replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const classes = Array.from(el.classList).filter((c) => c !== 'hint' && c !== 'note');
+    classes.push('hint-q');
+    btn.className = classes.join(' ');
+    btn.setAttribute('data-act', 'hinttip');
+    btn.setAttribute('data-tip', text);
+    btn.setAttribute('aria-label', text);
+    btn.innerHTML = ic('help', 14);
+    el.replaceWith(btn);
   });
 }
 let undoSnapshot = null;
@@ -2460,7 +2530,9 @@ function bindSwipes() {
 function render() {
   applyFavicon();
   hideUndo();
+  closeHintTip();
   const r = parseRoute();
+  if (r.name !== 'form') state.formSource = null;
   if (state.drawerOpen) closeAdminDrawer(true);
   if ((r.name === 'admin' || r.name === 'form') && !state.session) {
     pendingRoute = location.hash || '#/admin/products';
@@ -2483,6 +2555,7 @@ function render() {
 
   const app = document.getElementById('app');
   app.innerHTML = html;
+  enhanceHints(app);
   bindSwipes();
   document.documentElement.lang = state.lang === 'pt' ? 'pt-BR' : 'zh-CN';
   document.title = pageTitle(r);
@@ -2495,12 +2568,6 @@ function render() {
   if (r.name === 'login') {
     const u = document.getElementById('lgUser');
     if (u) setTimeout(() => u.focus({ preventScroll: true }), 140);
-  }
-  if (r.name === 'home' && state.session && state.openDrawerAfterHome) {
-    state.openDrawerAfterHome = false;
-    setTimeout(openAdminDrawer, 30);
-  } else if (r.name !== 'home') {
-    state.openDrawerAfterHome = false;
   }
 }
 function bindForm() {
@@ -2560,7 +2627,7 @@ function openColorPicker() {
     + (available.length
       ? '<div class="field"><input class="input" id="colorSearch" type="search" placeholder="' + esc(tt('colorSearchPh')) + '" autocomplete="off"></div>'
         + '<div class="color-pick-list" id="colorPickList"></div>'
-      : '<p class="hint">' + t('colorAllUsed') + '</p>')
+      : '<p class="hint keep-hint">' + t('colorAllUsed') + '</p>')
     + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-role="no">' + t('cancel') + '</button></div>'
   );
   wrap.querySelector('[data-role="close"]').addEventListener('click', () => closeModal(false));
@@ -2929,8 +2996,12 @@ function saveForm() {
     return;
   }
   toast(t('sSaved'));
+  const from = state.formSource || (F.id ? 'detail' : 'admin');
+  state.formSource = null;
   F = null;
-  go('#/p/' + product.id);
+  if (from === 'home') go('#/');
+  else if (from === 'admin') go('#/admin/products');
+  else go('#/p/' + product.id);
 }
 
 /* ------------------------------------------------------------------ *
@@ -3438,6 +3509,7 @@ function onClick(e) {
     }
     case 'edit': {
       const id = el.getAttribute('data-id');
+      state.formSource = el.getAttribute('data-from') || 'detail';
       if (id) go('#/edit/' + id);
       break;
     }
@@ -3525,6 +3597,7 @@ function onClick(e) {
     case 'toggle': toggleProductFlag(el.getAttribute('data-id'), el.getAttribute('data-field')); break;
     case 'logout': closeAdminDrawer(true); logout(); break;
     case 'undo': undoDelete(); break;
+    case 'hinttip': showHintTip(el, el.getAttribute('data-tip') || ''); break;
     case 'admin-drawer':
       if (state.drawerOpen) closeAdminDrawer(); else openAdminDrawer();
       break;
@@ -3535,10 +3608,6 @@ function onClick(e) {
       go('#/admin/' + tab);
       break;
     }
-    case 'adminback':
-      state.openDrawerAfterHome = true;
-      go('#/');
-      break;
     case 'addacc': openAddAccount(); break;
     case 'renameacc': openRenameAccount(el.getAttribute('data-u')); break;
     case 'chpw': openChangePwd(el.getAttribute('data-u')); break;
